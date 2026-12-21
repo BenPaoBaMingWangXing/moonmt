@@ -114,14 +114,15 @@ pub fn is_valid_yymmdd(s : String) -> Bool {
 
 ///|
 /// True when `s` is a plausible SWIFT amount: 1..=15 characters, digits with at
-/// most one comma, starting and ending with a digit (e.g. `1234,56`).
+/// most one comma, starting with a digit; a trailing comma (`0,`) is allowed
+/// because real statement balances use it for zero fractional digits.
 pub fn is_valid_amount(s : String) -> Bool {
   let cs = s.to_array()
   let len = cs.length()
   if len < 1 || len > 15 {
     return false
   }
-  if !cs[0].is_ascii_digit() || !cs[len - 1].is_ascii_digit() {
+  if !cs[0].is_ascii_digit() {
     return false
   }
   let mut commas = 0

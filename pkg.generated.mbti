@@ -50,9 +50,15 @@ pub fn parse_statement_line(String) -> Result[StatementLine, MtError]
 
 pub fn reconcile_statement(FinMessage) -> Result[StatementReport, MtError]
 
+pub fn reconcile_statement_chain(Array[FinMessage]) -> Result[ChainReport, MtError]
+
+pub fn reconcile_statement_chain_texts(Array[String]) -> Result[ChainReport, MtError]
+
 pub fn summarize_mapping(Array[MappingEntry]) -> MappingSummary
 
 pub fn unmapped_tags(Array[MappingEntry], Array[String]) -> Array[String]
+
+pub fn validate_86_narrative(String) -> Bool
 
 pub fn validate_format(String, String) -> Result[Unit, MtError]
 
@@ -63,6 +69,10 @@ pub fn validate_mt940(FinMessage) -> Array[Issue]
 pub fn validate_mt950(FinMessage) -> Array[Issue]
 
 pub fn validate_statement(FinMessage) -> Array[Issue]
+
+pub fn validate_statement_chain(Array[FinMessage]) -> Array[Issue]
+
+pub fn validate_statement_chain_texts(Array[String]) -> Result[Array[Issue], MtError]
 
 pub fn validate_statement_text(String) -> Result[Array[Issue], MtError]
 
@@ -89,6 +99,21 @@ pub struct Block {
 pub fn Block::equal(Self, Self) -> Bool
 pub fn Block::not_equal(Self, Self) -> Bool
 pub fn Block::to_repr(Self) -> @debug.Repr
+
+pub struct ChainReport {
+  pages : Int32
+  currency : String
+  opening_scaled : Int64
+  closing_scaled : Int64
+  movements_scaled : Int64
+  entry_count : Int32
+  difference_scaled : Int64
+  links_ok : Bool
+  balanced : Bool
+} derive(Eq, @debug.Debug)
+pub fn ChainReport::equal(Self, Self) -> Bool
+pub fn ChainReport::not_equal(Self, Self) -> Bool
+pub fn ChainReport::to_repr(Self) -> @debug.Repr
 
 pub struct Field {
   tag : String
@@ -172,13 +197,13 @@ pub enum MtError {
   MissingFieldTerminator
   InvalidFieldTag(Int32, String)
   ContinuationWithoutField(Int32)
-  BlankLineInBlock4(Int32)
   UnknownFormat(Char)
   UnclosedGroup
   FormatMismatch(String, String)
   UnsupportedFormat(String)
   InvalidAmount(String)
   InvalidStatementLine(String)
+  InvalidStatementChain(String)
   MissingStatementBalance(String)
 } derive(Eq, @debug.Debug)
 pub fn MtError::equal(Self, Self) -> Bool
@@ -195,6 +220,7 @@ pub struct StatementLine {
   tx_type : String
   customer_ref : String
   bank_ref : String?
+  supplementary : String?
 } derive(Eq, @debug.Debug)
 pub fn StatementLine::equal(Self, Self) -> Bool
 pub fn StatementLine::not_equal(Self, Self) -> Bool

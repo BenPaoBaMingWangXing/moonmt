@@ -39,7 +39,12 @@ pub extend Field with @debug.Debug::{to_repr}
 
 ///|
 fn is_block_id(id : String) -> Bool {
-  id == "1" || id == "2" || id == "3" || id == "4" || id == "5"
+  if id == "1" || id == "2" || id == "3" || id == "4" || id == "5" {
+    return true
+  }
+  // non-standard single-letter user blocks (e.g. {S:...}) are preserved verbatim
+  let cs = id.to_array()
+  cs.length() == 1 && cs[0].is_ascii_uppercase()
 }
 
 ///|
@@ -203,7 +208,8 @@ fn split_lines(chars : Array[Char]) -> Array[String] {
 ///|
 /// Parse the text of block 4: a leading newline, `:TAG:value` fields with
 /// optional continuation lines, and a final `-` line. CR is stripped; line
-/// breaks inside values become `\n`.
+/// breaks inside values become `\n`. Blank lines after the first field are kept
+/// as empty continuation lines (bank narratives in field 86 use them).
 pub fn parse_fields(text : String) -> Result[Array[Field], MtError] {
   let lines = split_lines(text.to_array())
   let fields : Array[Field] = []
@@ -223,7 +229,12 @@ pub fn parse_fields(text : String) -> Result[Array[Field], MtError] {
         i = i + 1
         continue
       }
-      return Err(BlankLineInBlock4(i))
+      // blank narrative line: keep it as an empty continuation line of the previous field
+      let last = fields.length() - 1
+      let prev = fields[last]
+      fields[last] = { tag: prev.tag, value: prev.value + "\n", }
+      i = i + 1
+      continue
     }
     if line == "-" {
       terminated = true

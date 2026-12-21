@@ -65,14 +65,41 @@ test "mt940: statement line parser shapes" {
     Ok(l) => assert_eq(l.funds_code, Some("D"))
     Err(e) => fail("unexpected error: " + e.message())
   }
-  // reference longer than 16 chars is split into customer / bank reference
-  match parse_statement_line("261221C100,00NTRFABCDEFGHIJKLMNOPQRST") {
+  // reference is split on the first "//" (Prowide Field61 layout)
+  match parse_statement_line("261221C100,00NTRFABCDEFGHIJKLMNOP//QRST") {
     Ok(l) => {
       assert_eq(l.customer_ref, "ABCDEFGHIJKLMNOP")
       assert_eq(l.bank_ref, Some("QRST"))
+      assert_eq(l.supplementary, None)
     }
     Err(e) => fail("unexpected error: " + e.message())
   }
+  // no "//": the whole reference is the customer reference, limited to 16x
+  assert_true(
+    parse_statement_line("261221C100,00NTRFABCDEFGHIJKLMNOPQRST") is Err(_),
+  )
+  match parse_statement_line("261221C100,00NTRFREF//") {
+    Ok(l) => {
+      assert_eq(l.customer_ref, "REF")
+      assert_eq(l.bank_ref, None)
+    }
+    Err(e) => fail("trailing // should keep customer ref only: " + e.message())
+  }
+  // second physical line is optional 34x supplementary details
+  match
+    parse_statement_line(
+      "2612201220C1500,00NTRFREF001\n/US/037833100/SHS/1235,",
+    ) {
+    Ok(l) => {
+      assert_eq(l.supplementary, Some("/US/037833100/SHS/1235,"))
+      assert_eq(l.customer_ref, "REF001")
+    }
+    Err(e) => fail("unexpected error: " + e.message())
+  }
+  assert_true(
+    parse_statement_line("2612201220C1500,00NTRFREF001\n" + "X".repeat(35))
+    is Err(_),
+  )
 }
 
 ///|
@@ -95,6 +122,20 @@ test "mt940: reversal marks and signed movements" {
     Ok(l) => assert_eq(l.signed_scaled(), Ok(-1000000L))
     Err(e) => fail("unexpected error: " + e.message())
   }
+  match parse_statement_line("261221EC100,00NTRFREF001") {
+    Ok(l) => {
+      assert_eq(l.dc_mark, "EC")
+      assert_eq(l.signed_scaled(), Ok(1000000L))
+    }
+    Err(e) => fail("unexpected error: " + e.message())
+  }
+  match parse_statement_line("261221ED100,00NTRFREF001") {
+    Ok(l) => {
+      assert_eq(l.dc_mark, "ED")
+      assert_eq(l.signed_scaled(), Ok(-1000000L))
+    }
+    Err(e) => fail("unexpected error: " + e.message())
+  }
 }
 
 ///|
@@ -106,6 +147,13 @@ test "mt940: malformed statement lines are rejected" {
   assert_true(parse_statement_line("261221C100,00NT") is Err(_))
   assert_true(parse_statement_line("261221C100,00NTRF") is Err(_))
   assert_true(parse_statement_line("261221C100,0") is Err(_))
+  // two-letter funds code is not a valid 1!a funds code
+  assert_true(parse_statement_line("261221CDF100,00NTRFREF") is Err(_))
+  // trailing-comma amount is valid in real statements ("0,")
+  match parse_statement_line("261221C0,NTRFREF001") {
+    Ok(l) => assert_eq(l.signed_scaled(), Ok(0L))
+    Err(e) => fail("trailing comma amount should parse: " + e.message())
+  }
 }
 
 ///|
@@ -244,8 +292,8 @@ test "mt940: statement sequence order" {
     Ok(issues) => assert_true(has_issue(issues, "OUT_OF_ORDER", "61"))
     Err(e) => fail("unexpected parse error: " + e.message())
   }
-  // 86 directly after opening balance
-  let early_86 = ":20:S1\n:25:ACC1\n:28C:00001\n:60F:C261220USD100,00\n:86:NO LINE BEFORE ME\n:61:261221C40,00NTRFREF\n:62F:C261221USD140,00"
+  // 86 before the opening balance
+  let early_86 = ":20:S1\n:25:ACC1\n:28C:00001\n:86:ORPHAN NARRATIVE\n:60F:C261220USD100,00\n:61:261221C40,00NTRFREF\n:62F:C261221USD140,00"
   match validate_statement_text(wrap_stmt(early_86)) {
     Ok(issues) => assert_true(has_issue(issues, "OUT_OF_ORDER", "86"))
     Err(e) => fail("unexpected parse error: " + e.message())
@@ -269,6 +317,18 @@ test "mt940: 86 narrative lines and MT950 differences" {
   // two narrative lines after a 61 line is fine
   let two_lines = ":20:S1\n:25:ACC1\n:28C:00001\n:60F:C261220USD100,00\n:61:261221C40,00NTRFREF\n:86:LINE ONE\nLINE TWO\n:62F:C261221USD140,00"
   match validate_statement_text(wrap_stmt(two_lines)) {
+    Err(e) => fail("unexpected parse error: " + e.message())
+    Ok(issues) => assert_eq(issue_codes(issues), [])
+  }
+  // 86 after the closing balance is legal in real statements
+  let trailing_86 = ":20:S1\n:25:ACC1\n:28C:00001\n:60F:C261220USD100,00\n:61:261221C40,00NTRFREF\n:62F:C261221USD140,00\n:86:TRAILING NARRATIVE"
+  match validate_statement_text(wrap_stmt(trailing_86)) {
+    Err(e) => fail("unexpected parse error: " + e.message())
+    Ok(issues) => assert_eq(issue_codes(issues), [])
+  }
+  // blank narrative lines inside 86 are allowed
+  let blank_86 = ":20:S1\n:25:ACC1\n:28C:00001\n:60F:C261220USD100,00\n:61:261221C40,00NTRFREF\n:86:LINE ONE\n\nLINE THREE\n:62F:C261221USD140,00"
+  match validate_statement_text(wrap_stmt(blank_86)) {
     Err(e) => fail("unexpected parse error: " + e.message())
     Ok(issues) => assert_eq(issue_codes(issues), [])
   }
@@ -342,6 +402,8 @@ test "mt940: amount scaling and formatting boundaries" {
     Err(InvalidAmount("123456789012345")),
   )
   assert_eq(parse_amount_scaled("12,34,56"), Err(InvalidAmount("12,34,56")))
+  assert_eq(parse_amount_scaled("1234,"), Ok(12340000L))
+  assert_eq(parse_amount_scaled("0,"), Ok(0L))
   assert_eq(format_scaled(0L), "0.0000")
   assert_eq(format_scaled(12495000L), "1249.5000")
   assert_eq(format_scaled(-2505000L), "-250.5000")

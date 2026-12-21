@@ -7,8 +7,14 @@
 /// - `"needs_review"`: ambiguous, context-dependent, or lossy; a human must decide
 ///
 /// This table is an analysis aid for the MT->MX gap report, **not** a normative
-/// CBPR+ / MyStandards transformation. Verify against the official SWIFT CBPR+
-/// and ISO 20022 MDR documentation before using it for real traffic.
+/// CBPR+ / MyStandards transformation.
+///
+/// Cross-checked on 2026-12-21 against public references: Bank of America
+/// camt.053 reference guide, paymentbrief.com MT103->pacs.008 mapping table,
+/// Radarbg public mt940->camt053 mapping CSV and finray.tech MT103->pacs.008
+/// note. SWIFT MyStandards / CBPR+ rules are authoritative but paywalled and
+/// were not consulted directly; rows marked `needs_review` require confirmation
+/// against the rule book in use.
 pub struct MappingEntry {
   message : String
   mt_tag : String
@@ -46,13 +52,13 @@ pub fn mt103_to_pacs008_mapping() -> Array[MappingEntry] {
   let m = "pacs.008"
   let rows : Array[MappingEntry] = [
     map_row(
-      m, "20", "CdtTrfTxInf/PmtId/InstrId", "needs_review", "sender reference; CBPR+ distinguishes InstrId / TxId / EndToEndId; confirm rule book",
+      m, "20", "CdtTrfTxInf/PmtId/InstrId", "direct", "sender reference -> instruction ID; public CBPR+ examples use the 16x limit",
     ),
     map_row(
       m, "21", "CdtTrfTxInf/PmtId/TxId", "needs_review", "related reference has no 1:1 MX element; may be dropped or carried in remittance",
     ),
     map_row(
-      m, "23B", "CdtTrfTxInf/PmtTpInf (none direct)", "needs_review", "bank operation code is not carried 1:1 in pacs.008",
+      m, "23B", "CdtTrfTxInf/PmtTpInf/LclInstrm/Prtry", "needs_review", "no direct CBPR+ element; some banks map CRED to LclInstrm/Prtry (implementation choice)",
     ),
     map_row(
       m, "32A", "IntrBkSttlmDt", "transform", "first 6 digits YYMMDD -> ISODate",
@@ -64,7 +70,7 @@ pub fn mt103_to_pacs008_mapping() -> Array[MappingEntry] {
       m, "32A", "IntrBkSttlmAmt/@Ccy", "transform", "3-letter currency -> attribute",
     ),
     map_row(
-      m, "33B", "InstdAmt", "transform", "currency+amount -> amount element with @Ccy",
+      m, "33B", "CdtTrfTxInf/InstdAmt", "transform", "instructed amount; currency+amount -> amount element with @Ccy",
     ),
     map_row(
       m, "50K", "Dbtr + DbtrAcct", "needs_review", "party name/address lines must be structured (PstlAdr); account line -> DbtrAcct",
@@ -91,7 +97,7 @@ pub fn mt103_to_pacs008_mapping() -> Array[MappingEntry] {
       m, "70", "RmtInf/Ustrd", "transform", "concatenate narrative lines; MX length/character limits may truncate",
     ),
     map_row(
-      m, "71A", "ChrgBr", "needs_review", "OUR/SHA/BEN -> DEBT/SHAR/CRED-style code; confirm rule book",
+      m, "71A", "ChrgBr", "transform", "OUR->DEBT, SHA->SHAR, BEN->CRED (common CBPR+ practice); confirm rule book",
     ),
     map_row(
       m, "71F", "ChrgsInf/Amt (+ @Ccy)", "transform", "repeats up to 2 -> ChrgsInf entries",
@@ -113,7 +119,7 @@ pub fn mt940_to_camt053_mapping() -> Array[MappingEntry] {
   let m = "camt.053"
   let rows : Array[MappingEntry] = [
     map_row(
-      m, "20", "Stmt/Id", "transform", "statement message reference -> statement identification",
+      m, "20", "Stmt/Id", "transform", "statement message reference -> statement identification (35-char limit)",
     ),
     map_row(
       m, "21", "(no direct element)", "needs_review", "related reference is not carried 1:1",
@@ -122,33 +128,33 @@ pub fn mt940_to_camt053_mapping() -> Array[MappingEntry] {
       m, "25", "Stmt/Acct/Id", "needs_review", "account text must map to IBAN or Othr/Id",
     ),
     map_row(
-      m, "28C", "Stmt/ElctrncSeqNb + Stmt/LglSeqNb", "transform", "number/sequence split into legal and electronic sequence numbers",
+      m, "28C", "Stmt/ElctrncSeqNb + Stmt/LglSeqNb", "transform", "number/sequence split at '/'; which side is legal vs electronic sequence depends on the implementation",
     ),
     map_row(
       m, "60F", "Bal (OPBD): Tp + Amt/@Ccy + CdtDbtInd + Dt", "transform", "opening balance -> OPBD balance with CRDT/DBIT from C/D mark",
     ),
     map_row(
-      m, "60M", "Bal (OPBD): intermediate", "transform", "intermediate opening balance; same shape as 60F",
+      m, "60M", "Bal (PRCD): previously closed booked", "transform", "intermediate opening balance for multi-page statements -> PRCD (some guides use OPBD)",
     ),
     map_row(
-      m, "61", "Ntry (ValDt/BookgDt/Amt/CdtDbtInd/BkTxCd/Refs)", "needs_review",
-      "one statement line -> one Ntry; transaction type code table and references need rules; reversal marks flip CdtDbtInd",
+      m, "61", "Ntry (ValDt/BookgDt/Amt/CdtDbtInd/RvslInd/BkTxCd/Refs)", "needs_review",
+      "value date -> ValDt/Dt, entry date -> BookgDt/Dt, C/D -> CdtDbtInd CRDT/DBIT, RC/RD -> RvslInd=true with flipped CdtDbtInd, tx code -> BkTxCd/Prtry/Cd (or domestic code), customer ref -> TxDtls/Refs/EndToEndId only when :86: has no EREF, bank ref -> AcctSvcrRef, second line -> AddtlNtryInf",
     ),
     map_row(
       m, "62F", "Bal (CLBD)", "transform", "closing balance -> CLBD balance",
     ),
     map_row(
-      m, "62M", "Bal (ITBD / intermediate)", "needs_review", "intermediate closing balance has no uniform single MX code; confirm",
+      m, "62M", "Bal (ITBD or CLBD + SubTp INTM)", "needs_review", "intermediate closing balance; guides differ between ITBD and CLBD/INTM",
     ),
     map_row(
       m, "64", "Bal (CLAV)", "transform", "closing available balance -> CLAV",
     ),
     map_row(
-      m, "65", "Bal (FWAV)", "transform", "forward available balance -> FWAV (repeatable)",
+      m, "65", "Bal (FWAV)", "transform", "forward available balance -> FWAV (repeatable; some public converters omit it)",
     ),
     map_row(
-      m, "86", "Ntry/NtryDtls/TxDtls/AddtlTxInf or RmtInf/Ustrd", "needs_review",
-      "bank narrative may contain structured subfields and may exceed limits",
+      m, "86", "Ntry/AddtlNtryInf or NtryDtls/TxDtls/RmtInf + structured EREF/MREF/NAME fields",
+      "needs_review", "structured subfields (EREF, MREF, NAME/ORDP, etc.) must be parsed into TxDtls references/parties; general narrative -> AddtlNtryInf",
     ),
   ]
   rows

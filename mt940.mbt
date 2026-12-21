@@ -143,6 +143,7 @@ pub struct StatementLine {
   tx_type : String
   customer_ref : String
   bank_ref : String?
+  supplementary : String?
 } derive(Eq, Debug)
 
 ///|
@@ -157,62 +158,93 @@ fn stmt_err(value : String) -> Result[StatementLine, MtError] {
 }
 
 ///|
-/// Parse a `:61:` statement line with the layout used in this project:
-/// `6!n [4!n] (C|D|RC|RD) [1!a funds code] 15d 1!a3!c 16x [34x]`.
+/// Drop trailing empty lines produced by split_lines on a multi-line value.
+fn split_field_lines(value : String) -> Array[String] {
+  let lines = split_lines(value.to_array())
+  let mut n = lines.length()
+  while n > 1 && lines[n - 1] == "" {
+    n = n - 1
+  }
+  let out : Array[String] = []
+  let mut i = 0
+  while i < n {
+    out.push(lines[i])
+    i = i + 1
+  }
+  out
+}
+
+///|
+/// Parse a `:61:` statement line following the component layout documented in
+/// Prowide Core `Field61` (Apache-2.0, SRU2025):
+/// `6!n [4!n] (C|D|RC|RD|EC|ED) [1!a funds code] 15d 1!a3!c [16x][//34x] [CRLF 34x]`.
 ///
-/// Heuristic that callers should know about: the remaining reference text is
-/// split after 16 characters (customer reference, bank reference). This accepts
-/// the common `REF//BANKREF` style and fits the 16x/34x limits; it is not a
-/// full SWIFT validation of the reference sub-fields.
+/// - value date (6 digits) and optional entry date (4 digits MMDD) are the
+///   leading numeric prefix;
+/// - the D/C mark is the run of non-digit/non-comma characters before the
+///   amount: `RC`/`RD`/`EC`/`ED` are two characters, `C`/`D` one character,
+///   the rest (if any) is the optional funds code;
+/// - the reference is split on the first `//`: left is the customer reference
+///   (`16x`), right is the account-servicing-institution reference (`34x`);
+/// - a second physical line (joined by `\n`) is the optional `34x`
+///   supplementary details.
 pub fn parse_statement_line(value : String) -> Result[StatementLine, MtError] {
-  let cs = value.to_array()
-  let n = cs.length()
-  if n < 6 {
+  let lines = split_field_lines(value)
+  if lines.length() == 0 || lines.length() > 2 {
     return stmt_err(value)
   }
-  let mut k = 0
-  while k < 6 {
-    if !cs[k].is_ascii_digit() {
-      return stmt_err(value)
-    }
-    k = k + 1
+  let main = lines[0]
+  let cs = main.to_array()
+  let n = cs.length()
+  let mut i = 0
+  while i < n && cs[i].is_ascii_digit() {
+    i = i + 1
   }
-  let value_date = value[0:6].to_owned()
+  if i != 6 && i != 10 {
+    return stmt_err(value)
+  }
+  let value_date = main[0:6].to_owned()
   if !is_valid_yymmdd(value_date) {
     return stmt_err(value)
   }
-  let mut i = 6
   let mut entry_date : String? = None
-  if i + 4 <= n &&
-    cs[i].is_ascii_digit() &&
-    cs[i + 1].is_ascii_digit() &&
-    cs[i + 2].is_ascii_digit() &&
-    cs[i + 3].is_ascii_digit() {
-    let ed = value[i:i + 4].to_owned()
+  if i == 10 {
+    let ed = main[6:10].to_owned()
     if !is_valid_mmdd(ed) {
       return stmt_err(value)
     }
     entry_date = Some(ed)
-    i = i + 4
   }
+  let c34_start = i
+  while i < n && !(cs[i].is_ascii_digit() || cs[i] == ',') {
+    i = i + 1
+  }
+  if i == c34_start {
+    return stmt_err(value)
+  }
+  let c34 = main[c34_start:i].to_owned()
+  let c34cs = c34.to_array()
   let mut dc_mark = ""
-  if i < n && cs[i] == 'R' {
-    if i + 1 < n && (cs[i + 1] == 'C' || cs[i + 1] == 'D') {
-      dc_mark = value[i:i + 2].to_owned()
-      i = i + 2
-    } else {
+  let mut funds_start = 1
+  let first = c34cs[0]
+  if first == 'R' || first == 'E' {
+    if c34cs.length() < 2 || (c34cs[1] != 'C' && c34cs[1] != 'D') {
       return stmt_err(value)
     }
-  } else if i < n && (cs[i] == 'C' || cs[i] == 'D') {
-    dc_mark = value[i:i + 1].to_owned()
-    i = i + 1
+    dc_mark = c34[0:2].to_owned()
+    funds_start = 2
+  } else if first == 'C' || first == 'D' {
+    dc_mark = c34[0:1].to_owned()
   } else {
     return stmt_err(value)
   }
   let mut funds_code : String? = None
-  if i < n && cs[i].is_ascii_alphabetic() {
-    funds_code = Some(value[i:i + 1].to_owned())
-    i = i + 1
+  if c34cs.length() > funds_start {
+    let funds = c34[funds_start:].to_owned()
+    match validate_format(funds, "1!a") {
+      Err(_) => return stmt_err(value)
+      Ok(_) => funds_code = Some(funds)
+    }
   }
   let amt_start = i
   while i < n && (cs[i].is_ascii_digit() || cs[i] == ',') {
@@ -221,7 +253,7 @@ pub fn parse_statement_line(value : String) -> Result[StatementLine, MtError] {
   if i == amt_start {
     return stmt_err(value)
   }
-  let amount = value[amt_start:i].to_owned()
+  let amount = main[amt_start:i].to_owned()
   match parse_amount_scaled(amount) {
     Err(_) => return stmt_err(value)
     Ok(_) => ()
@@ -236,27 +268,41 @@ pub fn parse_statement_line(value : String) -> Result[StatementLine, MtError] {
     }
     t = t + 1
   }
-  let tx_type = value[i:i + 4].to_owned()
+  let tx_type = main[i:i + 4].to_owned()
   i = i + 4
-  if i >= n {
+  let refs = main[i:].to_owned()
+  if refs.length() == 0 {
     return stmt_err(value)
   }
-  let refs = value[i:].to_owned()
-  let rn = refs.length()
-  let cust_len = if rn <= 16 { rn } else { 16 }
-  let customer_ref = refs[0:cust_len].to_owned()
-  let bank_ref = if rn > 16 { Some(refs[16:].to_owned()) } else { None }
+  let mut customer_ref = ""
+  let mut bank_ref : String? = None
+  match refs.find("//") {
+    Some(pos) => {
+      customer_ref = refs[0:pos].to_owned()
+      let right = refs[pos + 2:].to_owned()
+      if right.length() > 0 {
+        match validate_format(right, "34x") {
+          Err(_) => return stmt_err(value)
+          Ok(_) => bank_ref = Some(right)
+        }
+      }
+    }
+    None => customer_ref = refs
+  }
+  if customer_ref.length() == 0 {
+    return stmt_err(value)
+  }
   match validate_format(customer_ref, "16x") {
     Err(_) => return stmt_err(value)
     Ok(_) => ()
   }
-  match bank_ref {
-    Some(b) =>
-      match validate_format(b, "34x") {
-        Err(_) => return stmt_err(value)
-        Ok(_) => ()
-      }
-    None => ()
+  let mut supplementary : String? = None
+  if lines.length() == 2 {
+    let sup = lines[1]
+    match validate_format(sup, "34x") {
+      Err(_) => return stmt_err(value)
+      Ok(_) => supplementary = Some(sup)
+    }
   }
   Ok({
     value_date,
@@ -267,20 +313,23 @@ pub fn parse_statement_line(value : String) -> Result[StatementLine, MtError] {
     tx_type,
     customer_ref,
     bank_ref,
+    supplementary,
   })
 }
 
 ///|
-/// Signed movement of a statement line: `C`/`RD` add, `D`/`RC` subtract.
+/// Signed movement of a statement line: `C`/`RD`/`EC` add, `D`/`RC`/`ED` subtract.
 pub fn StatementLine::signed_scaled(
   self : StatementLine,
 ) -> Result[Int64, MtError] {
   match parse_amount_scaled(self.amount) {
     Err(e) => Err(e)
     Ok(v) =>
-      if self.dc_mark == "C" || self.dc_mark == "RD" {
+      if self.dc_mark == "C" || self.dc_mark == "RD" || self.dc_mark == "EC" {
         Ok(v)
-      } else if self.dc_mark == "D" || self.dc_mark == "RC" {
+      } else if self.dc_mark == "D" ||
+        self.dc_mark == "RC" ||
+        self.dc_mark == "ED" {
         Ok(-v)
       } else {
         Err(InvalidStatementLine(self.amount))
@@ -392,4 +441,142 @@ pub fn reconcile_statement(
     difference_scaled: diff,
     balanced: diff == 0L,
   })
+}
+
+///|
+/// Result of reconciling a multi-page statement chain (60F/62M -> 60M/62M ->
+/// ... -> 60M/62F).
+pub struct ChainReport {
+  pages : Int32
+  currency : String
+  opening_scaled : Int64
+  closing_scaled : Int64
+  movements_scaled : Int64
+  entry_count : Int32
+  difference_scaled : Int64
+  links_ok : Bool
+  balanced : Bool
+} derive(Eq, Debug)
+
+///|
+pub extend ChainReport with Eq::{not_equal, equal}
+
+///|
+pub extend ChainReport with @debug.Debug::{to_repr}
+
+///|
+/// Reconcile a multi-page statement sent as several messages.
+///
+/// Shape: page 1 opens with `60F`; every page except the last closes with
+/// `62M`; every page after the first opens with `60M`; the last page closes
+/// with `62F`. Each `60M` opening must equal the previous `62M` closing
+/// (`links_ok`), and `first opening + all movements == last closing`
+/// (`balanced`). Structural violations return `Err(InvalidStatementChain(..))`.
+pub fn reconcile_statement_chain(
+  msgs : Array[FinMessage],
+) -> Result[ChainReport, MtError] {
+  let pages = msgs.length()
+  if pages == 0 {
+    return Err(InvalidStatementChain("empty statement chain"))
+  }
+  let mut links_ok = true
+  let mut movements : Int64 = 0L
+  let mut entries = 0
+  let mut first_opening : Int64 = 0L
+  let mut last_closing : Int64 = 0L
+  let mut currency = ""
+  let mut prev_closing : Int64? = None
+  let mut prev_currency = ""
+  let mut idx = 0
+  while idx < pages {
+    let msg = msgs[idx]
+    let fields = match msg.fields() {
+      Ok(fs) => fs
+      Err(e) => return Err(e)
+    }
+    let expected_open = if idx == 0 { "60F" } else { "60M" }
+    let expected_close = if idx == pages - 1 { "62F" } else { "62M" }
+    let open_tag = match first_field(fields, ["60F", "60M"]) {
+      Some(f) => f.tag
+      None => return Err(MissingStatementBalance("opening 60F/60M"))
+    }
+    let close_tag = match last_field(fields, ["62F", "62M"]) {
+      Some(f) => f.tag
+      None => return Err(MissingStatementBalance("closing 62F/62M"))
+    }
+    if open_tag != expected_open {
+      return Err(
+        InvalidStatementChain(
+          "page " +
+          (idx + 1).to_string() +
+          " must open with " +
+          expected_open +
+          ", got " +
+          open_tag,
+        ),
+      )
+    }
+    if close_tag != expected_close {
+      return Err(
+        InvalidStatementChain(
+          "page " +
+          (idx + 1).to_string() +
+          " must close with " +
+          expected_close +
+          ", got " +
+          close_tag,
+        ),
+      )
+    }
+    let rep = match reconcile_statement(msg) {
+      Ok(r) => r
+      Err(e) => return Err(e)
+    }
+    if idx == 0 {
+      first_opening = rep.opening_scaled
+    } else {
+      match prev_closing {
+        Some(pc) =>
+          if pc != rep.opening_scaled || prev_currency != rep.currency {
+            links_ok = false
+          }
+        None => links_ok = false
+      }
+    }
+    prev_closing = Some(rep.closing_scaled)
+    prev_currency = rep.currency
+    last_closing = rep.closing_scaled
+    currency = rep.currency
+    movements = movements + rep.movements_scaled
+    entries = entries + rep.entry_count
+    idx = idx + 1
+  }
+  let expected = first_opening + movements
+  let diff = last_closing - expected
+  Ok({
+    pages,
+    currency,
+    opening_scaled: first_opening,
+    closing_scaled: last_closing,
+    movements_scaled: movements,
+    entry_count: entries,
+    difference_scaled: diff,
+    links_ok,
+    balanced: links_ok && diff == 0L,
+  })
+}
+
+///|
+/// Parse every text in `texts` and reconcile them as one statement chain.
+pub fn reconcile_statement_chain_texts(
+  texts : Array[String],
+) -> Result[ChainReport, MtError] {
+  let msgs : Array[FinMessage] = []
+  for t in texts {
+    match parse(t) {
+      Ok(m) => msgs.push(m)
+      Err(e) => return Err(e)
+    }
+  }
+  reconcile_statement_chain(msgs)
 }

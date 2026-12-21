@@ -11,13 +11,13 @@ pub enum MtError {
   MissingFieldTerminator
   InvalidFieldTag(Int32, String)
   ContinuationWithoutField(Int32)
-  BlankLineInBlock4(Int32)
   UnknownFormat(Char)
   UnclosedGroup
   FormatMismatch(String, String)
   UnsupportedFormat(String)
   InvalidAmount(String)
   InvalidStatementLine(String)
+  InvalidStatementChain(String)
   MissingStatementBalance(String)
 } derive(Eq, Debug)
 
@@ -45,8 +45,6 @@ pub fn MtError::message(self : MtError) -> String {
       "invalid field tag at line " + at.to_string() + ": " + t
     ContinuationWithoutField(at) =>
       "continuation line without a preceding field at line " + at.to_string()
-    BlankLineInBlock4(at) =>
-      "blank line inside block 4 at line " + at.to_string()
     UnknownFormat(c) => "unknown format kind or character: " + c.to_string()
     UnclosedGroup => "unclosed '[' group in format"
     FormatMismatch(value, fmt) =>
@@ -54,6 +52,7 @@ pub fn MtError::message(self : MtError) -> String {
     UnsupportedFormat(s) => "unsupported format: " + s
     InvalidAmount(s) => "invalid amount: " + s
     InvalidStatementLine(s) => "invalid statement line: " + s
+    InvalidStatementChain(s) => "invalid statement chain: " + s
     MissingStatementBalance(which) => "missing statement balance: " + which
   }
 }

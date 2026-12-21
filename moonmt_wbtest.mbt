@@ -183,7 +183,13 @@ test "parse: structural error cases" {
   assert_eq(parse_fields("\n:20:ABC"), Err(MissingFieldTerminator))
   assert_eq(parse_fields("\n:2X:ABC\n-"), Err(InvalidFieldTag(1, ":2X:ABC")))
   assert_eq(parse_fields("\nHELLO\n-"), Err(ContinuationWithoutField(1)))
-  assert_eq(parse_fields("\n:20:A\n\n:23B:CRED\n-"), Err(BlankLineInBlock4(2)))
+  match parse_fields("\n:86:LINE1\n\nLINE3\n-") {
+    Ok(fs) => {
+      assert_eq(fs.length(), 1)
+      assert_eq(fs[0].value, "LINE1\n\nLINE3")
+    }
+    Err(e) => fail("blank narrative line should be kept: " + e.message())
+  }
   assert_eq(parse_fields("\n:20:A\n-\nX"), Err(TrailingAfterTerminator(3)))
   match parse_fields("\n:20:A\n-") {
     Ok(fs) => assert_eq(fs.length(), 1)
@@ -310,7 +316,8 @@ test "validate: amount and currency helpers" {
   assert_true(is_valid_amount("123456789012345"))
   assert_false(is_valid_amount("1234567890123456"))
   assert_false(is_valid_amount("12,34,56"))
-  assert_false(is_valid_amount("1234,"))
+  assert_true(is_valid_amount("1234,"))
+  assert_true(is_valid_amount("0,"))
   assert_false(is_valid_amount(",50"))
   assert_true(is_valid_currency("USD"))
   assert_false(is_valid_currency("usd"))

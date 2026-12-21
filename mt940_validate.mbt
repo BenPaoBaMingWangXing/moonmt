@@ -155,8 +155,10 @@ pub fn validate_statement(msg : FinMessage) -> Array[Issue] {
         push_issue(
           issues, "UNKNOWN_FIELD", "86", "field 86 is not part of MT950",
         )
-      } else {
-        check_field_format(f, "6*65x", issues)
+      } else if !validate_86_narrative(f.value) {
+        push_issue(
+          issues, "FORMAT", "86", "field 86 must be at most 6 lines of at most 65 X-charset characters",
+        )
       }
     } else {
       push_issue(
@@ -198,6 +200,29 @@ pub fn validate_statement(msg : FinMessage) -> Array[Issue] {
       }
   }
   issues
+}
+
+///|
+
+///|
+/// Field 86 narrative: at most 6 lines, each at most 65 SWIFT X characters.
+/// Empty lines are allowed (real bank statements keep blank narrative lines).
+pub fn validate_86_narrative(value : String) -> Bool {
+  let lines = split_lines(value.to_array())
+  if lines.length() > 6 {
+    return false
+  }
+  for line in lines {
+    if line.length() > 65 {
+      return false
+    }
+    for c in line.to_array() {
+      if !is_x_char(c) {
+        return false
+      }
+    }
+  }
+  true
 }
 
 ///|
@@ -291,7 +316,6 @@ fn statement_order_issues(fields : Array[Field], issues : Array[Issue]) -> Unit 
   // stage: 0 = header, 1 = after opening balance, 2 = after closing balance
   let mut stage = 0
   let mut rank = 0
-  let mut last_entry = false
   let mut seen_64 = false
   let mut seen_65 = false
   for f in fields {
@@ -308,7 +332,6 @@ fn statement_order_issues(fields : Array[Field], issues : Array[Issue]) -> Unit 
       } else {
         rank = r
       }
-      last_entry = false
     } else if tag == "60F" || tag == "60M" {
       if stage != 0 {
         push_issue(
@@ -320,18 +343,16 @@ fn statement_order_issues(fields : Array[Field], issues : Array[Issue]) -> Unit 
       } else {
         stage = 1
       }
-      last_entry = false
     } else if tag == "61" {
       if stage != 1 {
         push_issue(
           issues, "OUT_OF_ORDER", tag, "field 61 is out of the statement sequence order",
         )
       }
-      last_entry = true
     } else if tag == "86" {
-      if stage != 1 || !last_entry {
+      if stage < 1 {
         push_issue(
-          issues, "OUT_OF_ORDER", "86", "field 86 must follow a 61 statement line",
+          issues, "OUT_OF_ORDER", "86", "field 86 must appear after the opening balance",
         )
       }
     } else if tag == "62F" || tag == "62M" {
@@ -345,7 +366,6 @@ fn statement_order_issues(fields : Array[Field], issues : Array[Issue]) -> Unit 
       } else {
         stage = 2
       }
-      last_entry = false
     } else if tag == "64" {
       if stage != 2 || seen_64 || seen_65 {
         push_issue(
@@ -354,7 +374,6 @@ fn statement_order_issues(fields : Array[Field], issues : Array[Issue]) -> Unit 
       } else {
         seen_64 = true
       }
-      last_entry = false
     } else if tag == "65" {
       if stage != 2 {
         push_issue(
@@ -362,9 +381,8 @@ fn statement_order_issues(fields : Array[Field], issues : Array[Issue]) -> Unit 
         )
       }
       seen_65 = true
-      last_entry = false
     } else {
-      last_entry = false
+
     }
   }
 }
@@ -388,4 +406,69 @@ pub fn validate_statement_text(input : String) -> Result[Array[Issue], MtError] 
     Err(e) => Err(e)
     Ok(msg) => Ok(validate_statement(msg))
   }
+}
+
+///|
+/// Validate a multi-page statement chain: per-page rules plus chain rules
+/// (`CHAIN_EMPTY`, `CHAIN_STRUCTURE`, `CHAIN_LINK_MISMATCH`,
+/// `CHAIN_NOT_BALANCED`). Per-page issue messages are prefixed with `page N: `.
+pub fn validate_statement_chain(msgs : Array[FinMessage]) -> Array[Issue] {
+  let issues : Array[Issue] = []
+  if msgs.length() == 0 {
+    push_issue(
+      issues, "CHAIN_EMPTY", "chain", "statement chain has no messages",
+    )
+    return issues
+  }
+  let mut idx = 0
+  while idx < msgs.length() {
+    let page_issues = validate_statement(msgs[idx])
+    for iss in page_issues {
+      push_issue(
+        issues,
+        iss.code,
+        iss.tag,
+        "page " + (idx + 1).to_string() + ": " + iss.message,
+      )
+    }
+    idx = idx + 1
+  }
+  match reconcile_statement_chain(msgs) {
+    Err(InvalidStatementChain(msg)) =>
+      push_issue(issues, "CHAIN_STRUCTURE", "chain", msg)
+    Err(_) => ()
+    Ok(rep) => {
+      if !rep.links_ok {
+        push_issue(
+          issues, "CHAIN_LINK_MISMATCH", "60M", "a 60M opening balance or currency differs from the previous 62M closing balance",
+        )
+      }
+      if rep.difference_scaled != 0L {
+        push_issue(
+          issues,
+          "CHAIN_NOT_BALANCED",
+          "62F",
+          "first opening + all movements != last closing (difference " +
+          format_scaled(rep.difference_scaled) +
+          ")",
+        )
+      }
+    }
+  }
+  issues
+}
+
+///|
+/// Parse each text and validate the resulting statement chain.
+pub fn validate_statement_chain_texts(
+  texts : Array[String],
+) -> Result[Array[Issue], MtError] {
+  let msgs : Array[FinMessage] = []
+  for t in texts {
+    match parse(t) {
+      Ok(m) => msgs.push(m)
+      Err(e) => return Err(e)
+    }
+  }
+  Ok(validate_statement_chain(msgs))
 }
