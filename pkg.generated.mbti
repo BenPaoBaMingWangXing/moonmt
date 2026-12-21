@@ -1,0 +1,122 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "BenPaoBaMingWangXing/moonmt"
+
+import {
+  "moonbitlang/core/debug",
+}
+
+// Values
+pub fn count_tag(Array[Field], String) -> Int32
+
+pub fn find_fields(Array[Field], String) -> Array[Field]
+
+pub fn is_charges_code(String) -> Bool
+
+pub fn is_valid_amount(String) -> Bool
+
+pub fn is_valid_currency(String) -> Bool
+
+pub fn is_valid_yymmdd(String) -> Bool
+
+pub fn is_x_char(Char) -> Bool
+
+pub fn mt103_specs() -> Array[FieldSpec]
+
+pub fn parse(String) -> Result[FinMessage, MtError]
+
+pub fn parse_fields(String) -> Result[Array[Field], MtError]
+
+pub fn parse_format(String) -> Result[FmtNode, MtError]
+
+pub fn validate_format(String, String) -> Result[Unit, MtError]
+
+pub fn validate_mt103(FinMessage) -> Array[Issue]
+
+pub fn validate_text(String) -> Result[Array[Issue], MtError]
+
+// Errors
+
+// Types and methods
+pub struct Block {
+  id : String
+  text : String
+} derive(Eq, @debug.Debug)
+pub fn Block::equal(Self, Self) -> Bool
+pub fn Block::not_equal(Self, Self) -> Bool
+pub fn Block::to_repr(Self) -> @debug.Repr
+
+pub struct Field {
+  tag : String
+  value : String
+} derive(Eq, @debug.Debug)
+pub fn Field::equal(Self, Self) -> Bool
+pub fn Field::not_equal(Self, Self) -> Bool
+pub fn Field::to_repr(Self) -> @debug.Repr
+
+pub struct FieldSpec {
+  tag : String
+  format : String
+  min : Int32
+  max : Int32
+  order : Int32
+} derive(Eq, @debug.Debug)
+pub fn FieldSpec::equal(Self, Self) -> Bool
+pub fn FieldSpec::not_equal(Self, Self) -> Bool
+pub fn FieldSpec::to_repr(Self) -> @debug.Repr
+
+pub struct FinMessage {
+  blocks : Array[Block]
+} derive(Eq, @debug.Debug)
+pub fn FinMessage::block(Self, String) -> String?
+pub fn FinMessage::equal(Self, Self) -> Bool
+pub fn FinMessage::fields(Self) -> Result[Array[Field], MtError]
+pub fn FinMessage::message_type(Self) -> String?
+pub fn FinMessage::not_equal(Self, Self) -> Bool
+pub fn FinMessage::serialize(Self) -> String
+pub fn FinMessage::to_repr(Self) -> @debug.Repr
+
+pub enum FmtNode {
+  Lit(Char)
+  Rep(Char, Int32, Int32)
+  Opt(Array[FmtNode])
+  Seq(Array[FmtNode])
+  Lines(Int32, Array[FmtNode])
+} derive(Eq, @debug.Debug)
+pub fn FmtNode::equal(Self, Self) -> Bool
+pub fn FmtNode::not_equal(Self, Self) -> Bool
+pub fn FmtNode::to_repr(Self) -> @debug.Repr
+
+pub struct Issue {
+  code : String
+  tag : String
+  message : String
+} derive(Eq, @debug.Debug)
+pub fn Issue::equal(Self, Self) -> Bool
+pub fn Issue::not_equal(Self, Self) -> Bool
+pub fn Issue::to_repr(Self) -> @debug.Repr
+
+pub enum MtError {
+  EmptyInput
+  UnexpectedChar(Int32)
+  InvalidBlockHeader(String)
+  DuplicateBlock(String)
+  UnterminatedBlock(Int32)
+  TrailingAfterTerminator(Int32)
+  MissingBlock4
+  MissingFieldTerminator
+  InvalidFieldTag(Int32, String)
+  ContinuationWithoutField(Int32)
+  BlankLineInBlock4(Int32)
+  UnknownFormat(Char)
+  UnclosedGroup
+  FormatMismatch(String, String)
+  UnsupportedFormat(String)
+} derive(Eq, @debug.Debug)
+pub fn MtError::equal(Self, Self) -> Bool
+pub fn MtError::message(Self) -> String
+pub fn MtError::not_equal(Self, Self) -> Bool
+pub fn MtError::to_repr(Self) -> @debug.Repr
+
+// Type aliases
+
+// Traits
