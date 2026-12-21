@@ -16,6 +16,9 @@ pub enum MtError {
   UnclosedGroup
   FormatMismatch(String, String)
   UnsupportedFormat(String)
+  InvalidAmount(String)
+  InvalidStatementLine(String)
+  MissingStatementBalance(String)
 } derive(Eq, Debug)
 
 ///|
@@ -49,5 +52,8 @@ pub fn MtError::message(self : MtError) -> String {
     FormatMismatch(value, fmt) =>
       "value '" + value + "' does not match format '" + fmt + "'"
     UnsupportedFormat(s) => "unsupported format: " + s
+    InvalidAmount(s) => "invalid amount: " + s
+    InvalidStatementLine(s) => "invalid statement line: " + s
+    MissingStatementBalance(which) => "missing statement balance: " + which
   }
 }

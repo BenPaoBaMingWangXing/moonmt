@@ -6,11 +6,17 @@ import {
 }
 
 // Values
+pub const AMOUNT_SCALE : Int64 = 10000
+
 pub fn count_tag(Array[Field], String) -> Int32
 
 pub fn find_fields(Array[Field], String) -> Array[Field]
 
+pub fn format_scaled(Int64) -> String
+
 pub fn is_charges_code(String) -> Bool
+
+pub fn is_mapping_quality(String) -> Bool
 
 pub fn is_valid_amount(String) -> Bool
 
@@ -20,23 +26,62 @@ pub fn is_valid_yymmdd(String) -> Bool
 
 pub fn is_x_char(Char) -> Bool
 
+pub fn mapping_for(Array[MappingEntry], String) -> Array[MappingEntry]
+
+pub fn mapping_for_tags(Array[MappingEntry], Array[String]) -> Array[MappingEntry]
+
 pub fn mt103_specs() -> Array[FieldSpec]
 
+pub fn mt103_to_pacs008_mapping() -> Array[MappingEntry]
+
+pub fn mt940_to_camt053_mapping() -> Array[MappingEntry]
+
 pub fn parse(String) -> Result[FinMessage, MtError]
+
+pub fn parse_amount_scaled(String) -> Result[Int64, MtError]
+
+pub fn parse_balance_value(String) -> Result[Balance, MtError]
 
 pub fn parse_fields(String) -> Result[Array[Field], MtError]
 
 pub fn parse_format(String) -> Result[FmtNode, MtError]
 
+pub fn parse_statement_line(String) -> Result[StatementLine, MtError]
+
+pub fn reconcile_statement(FinMessage) -> Result[StatementReport, MtError]
+
+pub fn summarize_mapping(Array[MappingEntry]) -> MappingSummary
+
+pub fn unmapped_tags(Array[MappingEntry], Array[String]) -> Array[String]
+
 pub fn validate_format(String, String) -> Result[Unit, MtError]
 
 pub fn validate_mt103(FinMessage) -> Array[Issue]
+
+pub fn validate_mt940(FinMessage) -> Array[Issue]
+
+pub fn validate_mt950(FinMessage) -> Array[Issue]
+
+pub fn validate_statement(FinMessage) -> Array[Issue]
+
+pub fn validate_statement_text(String) -> Result[Array[Issue], MtError]
 
 pub fn validate_text(String) -> Result[Array[Issue], MtError]
 
 // Errors
 
 // Types and methods
+pub struct Balance {
+  dc : String
+  date : String
+  currency : String
+  amount : String
+} derive(Eq, @debug.Debug)
+pub fn Balance::equal(Self, Self) -> Bool
+pub fn Balance::not_equal(Self, Self) -> Bool
+pub fn Balance::signed_scaled(Self) -> Result[Int64, MtError]
+pub fn Balance::to_repr(Self) -> @debug.Repr
+
 pub struct Block {
   id : String
   text : String
@@ -95,6 +140,27 @@ pub fn Issue::equal(Self, Self) -> Bool
 pub fn Issue::not_equal(Self, Self) -> Bool
 pub fn Issue::to_repr(Self) -> @debug.Repr
 
+pub struct MappingEntry {
+  message : String
+  mt_tag : String
+  mx_path : String
+  quality : String
+  note : String
+} derive(Eq, @debug.Debug)
+pub fn MappingEntry::equal(Self, Self) -> Bool
+pub fn MappingEntry::not_equal(Self, Self) -> Bool
+pub fn MappingEntry::to_repr(Self) -> @debug.Repr
+
+pub struct MappingSummary {
+  total : Int32
+  direct : Int32
+  transform : Int32
+  needs_review : Int32
+} derive(Eq, @debug.Debug)
+pub fn MappingSummary::equal(Self, Self) -> Bool
+pub fn MappingSummary::not_equal(Self, Self) -> Bool
+pub fn MappingSummary::to_repr(Self) -> @debug.Repr
+
 pub enum MtError {
   EmptyInput
   UnexpectedChar(Int32)
@@ -111,11 +177,42 @@ pub enum MtError {
   UnclosedGroup
   FormatMismatch(String, String)
   UnsupportedFormat(String)
+  InvalidAmount(String)
+  InvalidStatementLine(String)
+  MissingStatementBalance(String)
 } derive(Eq, @debug.Debug)
 pub fn MtError::equal(Self, Self) -> Bool
 pub fn MtError::message(Self) -> String
 pub fn MtError::not_equal(Self, Self) -> Bool
 pub fn MtError::to_repr(Self) -> @debug.Repr
+
+pub struct StatementLine {
+  value_date : String
+  entry_date : String?
+  dc_mark : String
+  funds_code : String?
+  amount : String
+  tx_type : String
+  customer_ref : String
+  bank_ref : String?
+} derive(Eq, @debug.Debug)
+pub fn StatementLine::equal(Self, Self) -> Bool
+pub fn StatementLine::not_equal(Self, Self) -> Bool
+pub fn StatementLine::signed_scaled(Self) -> Result[Int64, MtError]
+pub fn StatementLine::to_repr(Self) -> @debug.Repr
+
+pub struct StatementReport {
+  currency : String
+  opening_scaled : Int64
+  closing_scaled : Int64
+  movements_scaled : Int64
+  entry_count : Int32
+  difference_scaled : Int64
+  balanced : Bool
+} derive(Eq, @debug.Debug)
+pub fn StatementReport::equal(Self, Self) -> Bool
+pub fn StatementReport::not_equal(Self, Self) -> Bool
+pub fn StatementReport::to_repr(Self) -> @debug.Repr
 
 // Type aliases
 
