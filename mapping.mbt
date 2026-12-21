@@ -15,13 +15,14 @@
 /// note. SWIFT MyStandards / CBPR+ rules are authoritative but paywalled and
 /// were not consulted directly; rows marked `needs_review` require confirmation
 /// against the rule book in use.
+#derive(Eq, Debug)
 pub struct MappingEntry {
   message : String
   mt_tag : String
   mx_path : String
   quality : String
   note : String
-} derive(Eq, Debug)
+}
 
 ///|
 pub extend MappingEntry with Eq::{not_equal, equal}
@@ -208,12 +209,13 @@ pub fn unmapped_tags(
 
 ///|
 /// Counts of mapping rows by quality label.
+#derive(Eq, Debug)
 pub struct MappingSummary {
   total : Int32
   direct : Int32
   transform : Int32
   needs_review : Int32
-} derive(Eq, Debug)
+}
 
 ///|
 pub extend MappingSummary with Eq::{not_equal, equal}

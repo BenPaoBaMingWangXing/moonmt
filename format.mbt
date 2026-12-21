@@ -8,13 +8,14 @@
 /// - `N!k` = exactly N characters of kind k; `Nk` = 1..=N characters of kind k
 /// - `[ ... ]` = optional group (omit or match the enclosed elements)
 /// - `N*<spec>` = 1..=N lines separated by `\n`, each matching `<spec>` (must be last)
+#derive(Eq, Debug)
 pub enum FmtNode {
   Lit(Char)
   Rep(Char, Int32, Int32)
   Opt(Array[FmtNode])
   Seq(Array[FmtNode])
   Lines(Int32, Array[FmtNode])
-} derive(Eq, Debug)
+}
 
 ///|
 pub extend FmtNode with Eq::{not_equal, equal}

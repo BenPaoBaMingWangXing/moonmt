@@ -22,10 +22,10 @@ pub fn parse_amount_scaled(s : String) -> Result[Int64, MtError] {
       seen_comma = true
     } else if !seen_comma {
       int_digits = int_digits + 1
-      int_val = int_val * 10L + Int64::from_int(c.to_int() - 48)
+      int_val = int_val * 10L + (c.to_int() - 48).to_int64()
     } else {
       frac_len = frac_len + 1
-      frac_val = frac_val * 10L + Int64::from_int(c.to_int() - 48)
+      frac_val = frac_val * 10L + (c.to_int() - 48).to_int64()
     }
   }
   if int_digits > 14 || frac_len > 4 {
@@ -67,12 +67,13 @@ pub fn format_scaled(v : Int64) -> String {
 
 ///|
 /// A statement balance: D/C mark, YYMMDD date, 3-letter currency, amount text.
+#derive(Eq, Debug)
 pub struct Balance {
   dc : String
   date : String
   currency : String
   amount : String
-} derive(Eq, Debug)
+}
 
 ///|
 pub extend Balance with Eq::{not_equal, equal}
@@ -128,6 +129,7 @@ fn is_valid_mmdd(s : String) -> Bool {
 
 ///|
 /// Fields of a parsed MT940/MT950 statement line (`:61:`).
+#derive(Eq, Debug)
 pub struct StatementLine {
   value_date : String
   entry_date : String?
@@ -138,7 +140,7 @@ pub struct StatementLine {
   customer_ref : String
   bank_ref : String?
   supplementary : String?
-} derive(Eq, Debug)
+}
 
 ///|
 pub extend StatementLine with Eq::{not_equal, equal}
@@ -333,6 +335,7 @@ pub fn StatementLine::signed_scaled(
 
 ///|
 /// Result of reconciling an MT940/MT950 statement.
+#derive(Eq, Debug)
 pub struct StatementReport {
   currency : String
   opening_scaled : Int64
@@ -341,7 +344,7 @@ pub struct StatementReport {
   entry_count : Int32
   difference_scaled : Int64
   balanced : Bool
-} derive(Eq, Debug)
+}
 
 ///|
 pub extend StatementReport with Eq::{not_equal, equal}
@@ -440,6 +443,7 @@ pub fn reconcile_statement(
 ///|
 /// Result of reconciling a multi-page statement chain (60F/62M -> 60M/62M ->
 /// ... -> 60M/62F).
+#derive(Eq, Debug)
 pub struct ChainReport {
   pages : Int32
   currency : String
@@ -450,7 +454,7 @@ pub struct ChainReport {
   difference_scaled : Int64
   links_ok : Bool
   balanced : Bool
-} derive(Eq, Debug)
+}
 
 ///|
 pub extend ChainReport with Eq::{not_equal, equal}

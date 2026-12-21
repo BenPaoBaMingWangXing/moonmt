@@ -151,7 +151,8 @@ moon run cmd/main
 
 `cmd/main` is a minimal runnable example: it validates one MT103, validates one
 MT940 and reconciles the statement, printing the issue counts and the balance
-result. CI (`.github/workflows/ci.yml`) runs `moon check -d`, `moon build`,
+result. The module is verified with MoonBit `0.1.20261207` / `moonc v1.0.0-rc2`
+(the version installed by the CI script) and uses the current `#derive` syntax. CI (`.github/workflows/ci.yml`) runs `moon check -d`, `moon build`,
 `moon test -d` and `moon run cmd/main` on pushes to `main` and on pull requests.
 
 ## License

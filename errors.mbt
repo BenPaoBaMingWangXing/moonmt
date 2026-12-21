@@ -1,5 +1,6 @@
 ///|
 /// Errors produced while parsing FIN blocks/fields or checking field formats.
+#derive(Eq, Debug)
 pub enum MtError {
   EmptyInput
   UnexpectedChar(Int32)
@@ -19,7 +20,7 @@ pub enum MtError {
   InvalidStatementLine(String)
   InvalidStatementChain(String)
   MissingStatementBalance(String)
-} derive(Eq, Debug)
+}
 
 ///|
 pub extend MtError with Eq::{not_equal, equal}

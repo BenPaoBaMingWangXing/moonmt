@@ -2,11 +2,12 @@
 /// One validation finding for an MT103 message. `code` is stable ASCII so it
 /// can be asserted in tests or mapped to CI output; `tag` is the field tag or
 /// pseudo-tag (`"1"`, `"2"`, `"4"`).
+#derive(Eq, Debug)
 pub struct Issue {
   code : String
   tag : String
   message : String
-} derive(Eq, Debug)
+}
 
 ///|
 pub extend Issue with Eq::{not_equal, equal}
@@ -16,13 +17,14 @@ pub extend Issue with @debug.Debug::{to_repr}
 
 ///|
 /// Field table entry for the supported MT103 subset.
+#derive(Eq, Debug)
 pub struct FieldSpec {
   tag : String
   format : String
   min : Int32
   max : Int32
   order : Int32
-} derive(Eq, Debug)
+}
 
 ///|
 pub extend FieldSpec with Eq::{not_equal, equal}

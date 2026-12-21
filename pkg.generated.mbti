@@ -81,25 +81,28 @@ pub fn validate_text(String) -> Result[Array[Issue], MtError]
 // Errors
 
 // Types and methods
+#derive(Eq, @debug.Debug)
 pub struct Balance {
   dc : String
   date : String
   currency : String
   amount : String
-} derive(Eq, @debug.Debug)
+}
 pub fn Balance::equal(Self, Self) -> Bool
 pub fn Balance::not_equal(Self, Self) -> Bool
 pub fn Balance::signed_scaled(Self) -> Result[Int64, MtError]
 pub fn Balance::to_repr(Self) -> @debug.Repr
 
+#derive(Eq, @debug.Debug)
 pub struct Block {
   id : String
   text : String
-} derive(Eq, @debug.Debug)
+}
 pub fn Block::equal(Self, Self) -> Bool
 pub fn Block::not_equal(Self, Self) -> Bool
 pub fn Block::to_repr(Self) -> @debug.Repr
 
+#derive(Eq, @debug.Debug)
 pub struct ChainReport {
   pages : Int32
   currency : String
@@ -110,33 +113,36 @@ pub struct ChainReport {
   difference_scaled : Int64
   links_ok : Bool
   balanced : Bool
-} derive(Eq, @debug.Debug)
+}
 pub fn ChainReport::equal(Self, Self) -> Bool
 pub fn ChainReport::not_equal(Self, Self) -> Bool
 pub fn ChainReport::to_repr(Self) -> @debug.Repr
 
+#derive(Eq, @debug.Debug)
 pub struct Field {
   tag : String
   value : String
-} derive(Eq, @debug.Debug)
+}
 pub fn Field::equal(Self, Self) -> Bool
 pub fn Field::not_equal(Self, Self) -> Bool
 pub fn Field::to_repr(Self) -> @debug.Repr
 
+#derive(Eq, @debug.Debug)
 pub struct FieldSpec {
   tag : String
   format : String
   min : Int32
   max : Int32
   order : Int32
-} derive(Eq, @debug.Debug)
+}
 pub fn FieldSpec::equal(Self, Self) -> Bool
 pub fn FieldSpec::not_equal(Self, Self) -> Bool
 pub fn FieldSpec::to_repr(Self) -> @debug.Repr
 
+#derive(Eq, @debug.Debug)
 pub struct FinMessage {
   blocks : Array[Block]
-} derive(Eq, @debug.Debug)
+}
 pub fn FinMessage::block(Self, String) -> String?
 pub fn FinMessage::equal(Self, Self) -> Bool
 pub fn FinMessage::fields(Self) -> Result[Array[Field], MtError]
@@ -145,47 +151,52 @@ pub fn FinMessage::not_equal(Self, Self) -> Bool
 pub fn FinMessage::serialize(Self) -> String
 pub fn FinMessage::to_repr(Self) -> @debug.Repr
 
+#derive(Eq, @debug.Debug)
 pub enum FmtNode {
   Lit(Char)
   Rep(Char, Int32, Int32)
   Opt(Array[FmtNode])
   Seq(Array[FmtNode])
   Lines(Int32, Array[FmtNode])
-} derive(Eq, @debug.Debug)
+}
 pub fn FmtNode::equal(Self, Self) -> Bool
 pub fn FmtNode::not_equal(Self, Self) -> Bool
 pub fn FmtNode::to_repr(Self) -> @debug.Repr
 
+#derive(Eq, @debug.Debug)
 pub struct Issue {
   code : String
   tag : String
   message : String
-} derive(Eq, @debug.Debug)
+}
 pub fn Issue::equal(Self, Self) -> Bool
 pub fn Issue::not_equal(Self, Self) -> Bool
 pub fn Issue::to_repr(Self) -> @debug.Repr
 
+#derive(Eq, @debug.Debug)
 pub struct MappingEntry {
   message : String
   mt_tag : String
   mx_path : String
   quality : String
   note : String
-} derive(Eq, @debug.Debug)
+}
 pub fn MappingEntry::equal(Self, Self) -> Bool
 pub fn MappingEntry::not_equal(Self, Self) -> Bool
 pub fn MappingEntry::to_repr(Self) -> @debug.Repr
 
+#derive(Eq, @debug.Debug)
 pub struct MappingSummary {
   total : Int32
   direct : Int32
   transform : Int32
   needs_review : Int32
-} derive(Eq, @debug.Debug)
+}
 pub fn MappingSummary::equal(Self, Self) -> Bool
 pub fn MappingSummary::not_equal(Self, Self) -> Bool
 pub fn MappingSummary::to_repr(Self) -> @debug.Repr
 
+#derive(Eq, @debug.Debug)
 pub enum MtError {
   EmptyInput
   UnexpectedChar(Int32)
@@ -205,12 +216,13 @@ pub enum MtError {
   InvalidStatementLine(String)
   InvalidStatementChain(String)
   MissingStatementBalance(String)
-} derive(Eq, @debug.Debug)
+}
 pub fn MtError::equal(Self, Self) -> Bool
 pub fn MtError::message(Self) -> String
 pub fn MtError::not_equal(Self, Self) -> Bool
 pub fn MtError::to_repr(Self) -> @debug.Repr
 
+#derive(Eq, @debug.Debug)
 pub struct StatementLine {
   value_date : String
   entry_date : String?
@@ -221,12 +233,13 @@ pub struct StatementLine {
   customer_ref : String
   bank_ref : String?
   supplementary : String?
-} derive(Eq, @debug.Debug)
+}
 pub fn StatementLine::equal(Self, Self) -> Bool
 pub fn StatementLine::not_equal(Self, Self) -> Bool
 pub fn StatementLine::signed_scaled(Self) -> Result[Int64, MtError]
 pub fn StatementLine::to_repr(Self) -> @debug.Repr
 
+#derive(Eq, @debug.Debug)
 pub struct StatementReport {
   currency : String
   opening_scaled : Int64
@@ -235,7 +248,7 @@ pub struct StatementReport {
   entry_count : Int32
   difference_scaled : Int64
   balanced : Bool
-} derive(Eq, @debug.Debug)
+}
 pub fn StatementReport::equal(Self, Self) -> Bool
 pub fn StatementReport::not_equal(Self, Self) -> Bool
 pub fn StatementReport::to_repr(Self) -> @debug.Repr

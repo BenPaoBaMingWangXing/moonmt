@@ -1,10 +1,11 @@
 ///|
 /// One FIN block: `id` is `"1"`..`"5"`, `text` is the raw content between
 /// `{id:` and the closing `}` (kept verbatim for lossless round-trip).
+#derive(Eq, Debug)
 pub struct Block {
   id : String
   text : String
-} derive(Eq, Debug)
+}
 
 ///|
 pub extend Block with Eq::{not_equal, equal}
@@ -14,9 +15,10 @@ pub extend Block with @debug.Debug::{to_repr}
 
 ///|
 /// A parsed SWIFT FIN message: an ordered list of blocks.
+#derive(Eq, Debug)
 pub struct FinMessage {
   blocks : Array[Block]
-} derive(Eq, Debug)
+}
 
 ///|
 pub extend FinMessage with Eq::{not_equal, equal}
@@ -26,10 +28,11 @@ pub extend FinMessage with @debug.Debug::{to_repr}
 
 ///|
 /// A block-4 field: a 2-digit tag with optional option letter, plus its raw value.
+#derive(Eq, Debug)
 pub struct Field {
   tag : String
   value : String
-} derive(Eq, Debug)
+}
 
 ///|
 pub extend Field with Eq::{not_equal, equal}
