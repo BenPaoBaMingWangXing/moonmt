@@ -2,7 +2,7 @@
 /// A node of a SWIFT field-format expression such as `6!n3!a15d`,
 /// `4!c[/30x]`, or `4*35x`.
 ///
-/// Notation supported in v0.1:
+/// Notation supported:
 /// - `n` digits, `a` ASCII letters, `c` ASCII letters/digits,
 ///   `x` SWIFT X character set (plus `\n` for narrative fields), `d` digits or `,`
 /// - `N!k` = exactly N characters of kind k; `Nk` = 1..=N characters of kind k
@@ -41,8 +41,8 @@ pub fn is_x_char(c : Char) -> Bool {
 fn char_allowed(kind : Char, c : Char) -> Bool {
   match kind {
     'n' => c.is_ascii_digit()
-    'a' => c.is_ascii_alphabetic()
-    'c' => c.is_ascii_alphabetic() || c.is_ascii_digit()
+    'a' => c.is_ascii_uppercase()
+    'c' => c.is_ascii_uppercase() || c.is_ascii_digit()
     'd' => c.is_ascii_digit() || c == ','
     'x' => is_x_char(c)
     _ => false

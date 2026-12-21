@@ -13,8 +13,9 @@ test "format: 32A composite and amount kinds" {
   assert_false(fmt_ok("26122USD1234,56", "6!n3!a15d"))
   assert_false(fmt_ok("261221USD", "6!n3!a15d"))
   assert_false(fmt_ok("261221USD1234567890123456", "6!n3!a15d"))
-  // 'a' accepts ASCII letters; currency case is enforced by the semantic layer
-  assert_true(fmt_ok("261221usd1,00", "6!n3!a15d"))
+  // SWIFT format kinds: 'a' and 'c' accept uppercase only; lowercase is rejected
+  assert_false(fmt_ok("261221usd1,00", "6!n3!a15d"))
+  assert_false(fmt_ok("cred", "4!c"))
   assert_false(fmt_ok("261221U1D1,00", "6!n3!a15d"))
   assert_false(fmt_ok("261221USD1.00", "6!n3!a15d"))
 }
@@ -34,6 +35,12 @@ test "format: exact, up-to and optional groups" {
   assert_false(fmt_ok("BANKDEFFXXXY", "4!a2!a2!c[3!c]"))
   assert_true(fmt_ok("/AB", "/2!a"))
   assert_false(fmt_ok("AB", "/2!a"))
+  // institution option A: optional party identifier line before the BIC
+  assert_true(fmt_ok("/12345678\nBANKDEFF", "[/34x\n]4!a2!a2!c[3!c]"))
+  assert_true(fmt_ok("/C/12345678\nBANKDEFFXXX", "[/34x\n]4!a2!a2!c[3!c]"))
+  assert_true(fmt_ok("BANKDEFF", "[/34x\n]4!a2!a2!c[3!c]"))
+  assert_false(fmt_ok("/12345678\nBANKDEFFXX", "[/34x\n]4!a2!a2!c[3!c]"))
+  assert_false(fmt_ok("/12345678BANKDEFF", "[/34x\n]4!a2!a2!c[3!c]"))
 }
 
 ///|
@@ -212,8 +219,24 @@ test "validate: required fields and unknown fields" {
     Err(e) => fail("unexpected parse error: " + e.message())
     Ok(issues) => {
       assert_true(has_issue(issues, "MISSING_REQUIRED", "32A"))
-      assert_eq(issue_codes(issues).length(), 1)
+      // 50a (50A/50F/50K) is mandatory in MT103 even though only 50K is modelled
+      assert_true(has_issue(issues, "MISSING_REQUIRED", "50a"))
+      assert_eq(issue_codes(issues).length(), 2)
     }
+  }
+  // any of 50A/50F/50K satisfies the 50a requirement; unmodelled 50A is reported only as unknown
+  let with_50a = ":20:REF1\n:23B:CRED\n:32A:261221USD1,00\n:50A:BANKDEFFXXX\n:59:/1\nACME\n:71A:SHA"
+  match validate_text(wrap_body(with_50a)) {
+    Err(e) => fail("unexpected parse error: " + e.message())
+    Ok(issues) => {
+      assert_true(has_issue(issues, "UNKNOWN_FIELD", "50A"))
+      assert_false(has_issue(issues, "MISSING_REQUIRED", "50a"))
+    }
+  }
+  let with_50k = ":20:REF1\n:23B:CRED\n:32A:261221USD1,00\n:50K:/1\nACME\n:59:/1\nACME\n:71A:SHA"
+  match validate_text(wrap_body(with_50k)) {
+    Err(e) => fail("unexpected parse error: " + e.message())
+    Ok(issues) => assert_eq(issue_codes(issues), [])
   }
   let body2 = sample_body() + "\n:13C:/ABC"
   match validate_text(wrap_body(body2)) {
@@ -249,6 +272,17 @@ test "validate: format violations" {
     Err(e) => fail("unexpected parse error: " + e.message())
     Ok(issues) => assert_true(has_issue(issues, "FORMAT", "23B"))
   }
+  // lowercase is not allowed by SWIFT 'c' / 'a' format kinds
+  let lower23b = ":20:REF1\n:23B:cred\n:32A:261221USD1,00\n:50K:/1\nACME\n:59:/1\nACME\n:71A:SHA"
+  match validate_text(wrap_body(lower23b)) {
+    Err(e) => fail("unexpected parse error: " + e.message())
+    Ok(issues) => assert_true(has_issue(issues, "FORMAT", "23B"))
+  }
+  let lower_bic = ":20:REF1\n:23B:CRED\n:32A:261221USD1,00\n:50K:/1\nACME\n:52A:deutdeff\n:59:/1\nACME\n:71A:SHA"
+  match validate_text(wrap_body(lower_bic)) {
+    Err(e) => fail("unexpected parse error: " + e.message())
+    Ok(issues) => assert_true(has_issue(issues, "FORMAT", "52A"))
+  }
 }
 
 ///|
@@ -273,10 +307,22 @@ test "validate: semantic checks on 32A, 71A and 71F" {
     Err(e) => fail("unexpected parse error: " + e.message())
     Ok(issues) => assert_true(has_issue(issues, "INVALID_CHARGES_CODE", "71A"))
   }
+  // 15 integer digits are valid 15d syntax but exceed the fixed-point domain
+  let too_large = ":20:REF1\n:23B:CRED\n:32A:261221USD123456789012345\n:50K:/1\nACME\n:59:/1\nACME\n:71A:SHA"
+  match validate_text(wrap_body(too_large)) {
+    Err(e) => fail("unexpected parse error: " + e.message())
+    Ok(issues) => assert_true(has_issue(issues, "INVALID_AMOUNT", "32A"))
+  }
   let bad_71f = ":20:REF1\n:23B:CRED\n:32A:261221USD1,00\n:59:/1\nACME\n:71A:SHA\n:71F:US1,00"
   match validate_text(wrap_body(bad_71f)) {
     Err(e) => fail("unexpected parse error: " + e.message())
     Ok(issues) => assert_true(has_issue(issues, "FORMAT", "71F"))
+  }
+  // 52A option A with a party identifier line
+  let pty_52a = ":20:REF1\n:23B:CRED\n:32A:261221USD1,00\n:50K:/1\nACME\n:52A:/12345678\nBANKDEFF\n:59:/1\nACME\n:71A:SHA"
+  match validate_text(wrap_body(pty_52a)) {
+    Err(e) => fail("unexpected parse error: " + e.message())
+    Ok(issues) => assert_eq(issue_codes(issues), [])
   }
 }
 
@@ -313,11 +359,15 @@ test "validate: leap-year boundary for YYMMDD" {
 test "validate: amount and currency helpers" {
   assert_true(is_valid_amount("1234,56"))
   assert_true(is_valid_amount("0"))
-  assert_true(is_valid_amount("123456789012345"))
+  assert_true(is_valid_amount("12345678901234"))
+  // 15 integer digits and >4 fractional digits exceed the fixed-point domain
+  assert_false(is_valid_amount("123456789012345"))
   assert_false(is_valid_amount("1234567890123456"))
   assert_false(is_valid_amount("12,34,56"))
   assert_true(is_valid_amount("1234,"))
   assert_true(is_valid_amount("0,"))
+  assert_true(is_valid_amount("1,2345"))
+  assert_false(is_valid_amount("1,12345"))
   assert_false(is_valid_amount(",50"))
   assert_true(is_valid_currency("USD"))
   assert_false(is_valid_currency("usd"))

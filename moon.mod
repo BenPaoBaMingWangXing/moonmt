@@ -11,7 +11,7 @@
 
 name = "BenPaoBaMingWangXing/moonmt"
 
-version = "0.3.0"
+version = "0.3.1"
 
 readme = "README.md"
 
@@ -19,8 +19,17 @@ repository = "https://github.com/BenPaoBaMingWangXing/moonmt"
 
 license = "Apache-2.0"
 
-keywords = [ "swift", "mt103", "iso15022", "fin", "payments", "parser" ]
+keywords = [
+  "swift",
+  "mt103",
+  "mt940",
+  "iso15022",
+  "fin",
+  "payments",
+  "reconciliation",
+  "parser",
+]
 
 preferred_target = "wasm"
 
-description = "Swift MT (ISO 15022 FIN) block/field parser and MT103 validator prototype in pure MoonBit"
+description = "SWIFT MT (ISO 15022 FIN) parser, validator, MT940/MT950 statement reconciliation and MT->ISO 20022 mapping analysis helper in pure MoonBit"

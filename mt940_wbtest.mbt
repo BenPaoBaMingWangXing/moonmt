@@ -78,6 +78,14 @@ test "mt940: statement line parser shapes" {
   assert_true(
     parse_statement_line("261221C100,00NTRFABCDEFGHIJKLMNOPQRST") is Err(_),
   )
+  // bank reference after "//" is also limited to 16x
+  match parse_statement_line("261221C100,00NTRFREF//1234567890123456") {
+    Ok(l) => assert_eq(l.bank_ref, Some("1234567890123456"))
+    Err(e) => fail("16-char bank ref should pass: " + e.message())
+  }
+  assert_true(
+    parse_statement_line("261221C100,00NTRFREF//12345678901234567") is Err(_),
+  )
   match parse_statement_line("261221C100,00NTRFREF//") {
     Ok(l) => {
       assert_eq(l.customer_ref, "REF")
@@ -149,6 +157,15 @@ test "mt940: malformed statement lines are rejected" {
   assert_true(parse_statement_line("261221C100,0") is Err(_))
   // two-letter funds code is not a valid 1!a funds code
   assert_true(parse_statement_line("261221CDF100,00NTRFREF") is Err(_))
+  // transaction type is 1!a3!c: uppercase only
+  assert_true(parse_statement_line("261221C100,00ntrfREF") is Err(_))
+  // entry date must be a real MMDD calendar date, not just day 01..31
+  assert_true(parse_statement_line("2612210231C100,00NTRFREF") is Err(_))
+  assert_true(parse_statement_line("2612211301C100,00NTRFREF") is Err(_))
+  match parse_statement_line("2612210229C100,00NTRFREF") {
+    Ok(l) => assert_eq(l.entry_date, Some("0229"))
+    Err(e) => fail("0229 should be a valid MMDD entry date: " + e.message())
+  }
   // trailing-comma amount is valid in real statements ("0,")
   match parse_statement_line("261221C0,NTRFREF001") {
     Ok(l) => assert_eq(l.signed_scaled(), Ok(0L))
@@ -248,11 +265,11 @@ test "mt940: balance field semantic checks" {
     Ok(issues) => assert_true(has_issue(issues, "INVALID_DC_MARK", "60F"))
     Err(e) => fail("unexpected parse error: " + e.message())
   }
-  // lowercase currency
+  // lowercase currency is rejected by the format layer ('a' is uppercase-only)
   let bad_ccy = base +
     ":60F:C261220usd100,00\n:61:261221C40,00NTRFREF\n:62F:C261221USD140,00"
   match validate_statement_text(wrap_stmt(bad_ccy)) {
-    Ok(issues) => assert_true(has_issue(issues, "INVALID_CURRENCY", "60F"))
+    Ok(issues) => assert_true(has_issue(issues, "FORMAT", "60F"))
     Err(e) => fail("unexpected parse error: " + e.message())
   }
   // multiple commas in amount
@@ -355,6 +372,15 @@ test "mt940: 86 narrative lines and MT950 differences" {
     Err(e) => fail("unexpected parse error: " + e.message())
     Ok(issues) => assert_eq(issue_codes(issues), [])
   }
+  // MT950 must not carry field 21 either (MT940 allows it)
+  let body950_21 = ":20:S1\n:21:RELREF1\n:25:ACC1\n:28C:00001\n:60F:C261220USD100,00\n:61:261221C40,00NTRFREF\n:62F:C261221USD140,00"
+  let text950_21 = "{1:F01BANKCNBJAXXX0000000000}{2:I950BANKDEFFAXXXN}{4:\n" +
+    body950_21 +
+    "\n-}"
+  match validate_statement_text(text950_21) {
+    Ok(issues) => assert_eq(issue_codes(issues), ["UNKNOWN_FIELD:21"])
+    Err(e) => fail("unexpected parse error: " + e.message())
+  }
 }
 
 ///|
@@ -429,4 +455,25 @@ test "mt940: balance parser" {
   assert_true(parse_balance_value("X261220USD100,00") is Err(_))
   assert_true(parse_balance_value("C261320USD100,00") is Err(_))
   assert_true(parse_balance_value("C261220USD100.00") is Err(_))
+}
+
+///|
+test "mt940: option P account identification (25P)" {
+  let body = ":20:S1\n:25P:ACC1\nBANKDEFF\n:28C:00001\n:60F:C261220USD100,00\n:61:261221C40,00NTRFREF\n:62F:C261221USD140,00"
+  match validate_statement_text(wrap_stmt(body)) {
+    Err(e) => fail("unexpected parse error: " + e.message())
+    Ok(issues) => assert_eq(issue_codes(issues), [])
+  }
+  // 25P requires the BIC line after the account line
+  let no_bic = ":20:S1\n:25P:ACC1\n:28C:00001\n:60F:C261220USD100,00\n:61:261221C40,00NTRFREF\n:62F:C261221USD140,00"
+  match validate_statement_text(wrap_stmt(no_bic)) {
+    Err(e) => fail("unexpected parse error: " + e.message())
+    Ok(issues) => assert_true(has_issue(issues, "FORMAT", "25P"))
+  }
+  // 25 and 25P together exceed the single account field allowance
+  let both = ":20:S1\n:25:ACC1\n:25P:ACC2\nBANKDEFF\n:28C:00001\n:60F:C261220USD100,00\n:61:261221C40,00NTRFREF\n:62F:C261221USD140,00"
+  match validate_statement_text(wrap_stmt(both)) {
+    Err(e) => fail("unexpected parse error: " + e.message())
+    Ok(issues) => assert_true(has_issue(issues, "TOO_MANY", "25"))
+  }
 }

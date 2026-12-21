@@ -117,19 +117,13 @@ pub fn Balance::signed_scaled(self : Balance) -> Result[Int64, MtError] {
 }
 
 ///|
+/// Entry date (MMDD) of a statement line: same calendar rules as
+/// `is_valid_yymmdd`, using leap year 2000 so `0229` is accepted.
 fn is_valid_mmdd(s : String) -> Bool {
   if s.length() != 4 {
     return false
   }
-  let cs = s.to_array()
-  for c in cs {
-    if !c.is_ascii_digit() {
-      return false
-    }
-  }
-  let mm = digits_at(cs, 0, 2)
-  let dd = digits_at(cs, 2, 2)
-  mm >= 1 && mm <= 12 && dd >= 1 && dd <= 31
+  is_valid_yymmdd("00" + s)
 }
 
 ///|
@@ -150,7 +144,7 @@ pub struct StatementLine {
 pub extend StatementLine with Eq::{not_equal, equal}
 
 ///|
-pub extend StatementLine with Debug::{to_repr}
+pub extend StatementLine with @debug.Debug::{to_repr}
 
 ///|
 fn stmt_err(value : String) -> Result[StatementLine, MtError] {
@@ -177,7 +171,7 @@ fn split_field_lines(value : String) -> Array[String] {
 ///|
 /// Parse a `:61:` statement line following the component layout documented in
 /// Prowide Core `Field61` (Apache-2.0, SRU2025):
-/// `6!n [4!n] (C|D|RC|RD|EC|ED) [1!a funds code] 15d 1!a3!c [16x][//34x] [CRLF 34x]`.
+/// `6!n [4!n] (C|D|RC|RD|EC|ED) [1!a funds code] 15d 1!a3!c [16x][//16x] [CRLF 34x]`.
 ///
 /// - value date (6 digits) and optional entry date (4 digits MMDD) are the
 ///   leading numeric prefix;
@@ -185,7 +179,7 @@ fn split_field_lines(value : String) -> Array[String] {
 ///   amount: `RC`/`RD`/`EC`/`ED` are two characters, `C`/`D` one character,
 ///   the rest (if any) is the optional funds code;
 /// - the reference is split on the first `//`: left is the customer reference
-///   (`16x`), right is the account-servicing-institution reference (`34x`);
+///   (`16x`), right is the account-servicing-institution reference (`16x`);
 /// - a second physical line (joined by `\n`) is the optional `34x`
 ///   supplementary details.
 pub fn parse_statement_line(value : String) -> Result[StatementLine, MtError] {
@@ -258,12 +252,12 @@ pub fn parse_statement_line(value : String) -> Result[StatementLine, MtError] {
     Err(_) => return stmt_err(value)
     Ok(_) => ()
   }
-  if i + 4 > n || !cs[i].is_ascii_alphabetic() {
+  if i + 4 > n || !cs[i].is_ascii_uppercase() {
     return stmt_err(value)
   }
   let mut t = 1
   while t < 4 {
-    if !(cs[i + t].is_ascii_alphabetic() || cs[i + t].is_ascii_digit()) {
+    if !(cs[i + t].is_ascii_uppercase() || cs[i + t].is_ascii_digit()) {
       return stmt_err(value)
     }
     t = t + 1
@@ -281,7 +275,7 @@ pub fn parse_statement_line(value : String) -> Result[StatementLine, MtError] {
       customer_ref = refs[0:pos].to_owned()
       let right = refs[pos + 2:].to_owned()
       if right.length() > 0 {
-        match validate_format(right, "34x") {
+        match validate_format(right, "16x") {
           Err(_) => return stmt_err(value)
           Ok(_) => bank_ref = Some(right)
         }
@@ -353,7 +347,7 @@ pub struct StatementReport {
 pub extend StatementReport with Eq::{not_equal, equal}
 
 ///|
-pub extend StatementReport with Debug::{to_repr}
+pub extend StatementReport with @debug.Debug::{to_repr}
 
 ///|
 fn first_field(fields : Array[Field], tags : Array[String]) -> Field? {

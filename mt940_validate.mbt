@@ -28,8 +28,12 @@ pub fn validate_statement(msg : FinMessage) -> Array[Issue] {
       }
     None => ()
   }
+  let is_950 = match mt {
+    Some(t) => t == "950"
+    None => false
+  }
   // required / repeat counts for header and balance fields
-  let required_1 = ["20", "25", "28C"]
+  let required_1 = ["20", "28C"]
   for tag in required_1 {
     let c = count_tag(fields, tag)
     if c == 0 {
@@ -49,8 +53,24 @@ pub fn validate_statement(msg : FinMessage) -> Array[Issue] {
       )
     }
   }
+  let account_count = count_tag(fields, "25") + count_tag(fields, "25P")
+  if account_count == 0 {
+    push_issue(
+      issues, "MISSING_REQUIRED", "25", "required account identification 25/25P is missing",
+    )
+  }
+  if account_count > 1 {
+    push_issue(
+      issues,
+      "TOO_MANY",
+      "25",
+      "account identification 25/25P appears " +
+      account_count.to_string() +
+      " times, at most 1",
+    )
+  }
   let c21 = count_tag(fields, "21")
-  if c21 > 1 {
+  if !is_950 && c21 > 1 {
     push_issue(
       issues,
       "TOO_MANY",
@@ -99,18 +119,24 @@ pub fn validate_statement(msg : FinMessage) -> Array[Issue] {
       "field 64 appears " + c64.to_string() + " times, at most 1",
     )
   }
-  let is_950 = match mt {
-    Some(t) => t == "950"
-    None => false
-  }
   // per-field format and semantic checks
   let mut stmt_ccy : String? = None
   for f in fields {
     let tag = f.tag
-    if tag == "20" || tag == "21" {
+    if tag == "20" {
       check_field_format(f, "16x", issues)
+    } else if tag == "21" {
+      if is_950 {
+        push_issue(
+          issues, "UNKNOWN_FIELD", "21", "field 21 is not part of MT950",
+        )
+      } else {
+        check_field_format(f, "16x", issues)
+      }
     } else if tag == "25" {
       check_field_format(f, "35x", issues)
+    } else if tag == "25P" {
+      check_field_format(f, "35x\n4!a2!a2!c[3!c]", issues)
     } else if tag == "28C" {
       check_field_format(f, "5n[/5n]", issues)
     } else if tag == "60F" ||
@@ -165,7 +191,7 @@ pub fn validate_statement(msg : FinMessage) -> Array[Issue] {
         issues,
         "UNKNOWN_FIELD",
         tag,
-        "field " + tag + " is not a statement field supported by v0.2",
+        "field " + tag + " is not a supported statement field",
       )
     }
   }
@@ -201,8 +227,6 @@ pub fn validate_statement(msg : FinMessage) -> Array[Issue] {
   }
   issues
 }
-
-///|
 
 ///|
 /// Field 86 narrative: at most 6 lines, each at most 65 SWIFT X characters.
@@ -302,7 +326,7 @@ fn header_rank(tag : String) -> Int32 {
   if tag == "21" {
     return 2
   }
-  if tag == "25" {
+  if tag == "25" || tag == "25P" {
     return 3
   }
   if tag == "28C" {

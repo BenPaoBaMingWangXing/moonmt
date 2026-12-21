@@ -15,7 +15,7 @@ pub extend Issue with Eq::{not_equal, equal}
 pub extend Issue with @debug.Debug::{to_repr}
 
 ///|
-/// Field table entry for the v0.1 MT103 subset.
+/// Field table entry for the supported MT103 subset.
 pub struct FieldSpec {
   tag : String
   format : String
@@ -31,14 +31,17 @@ pub extend FieldSpec with Eq::{not_equal, equal}
 pub extend FieldSpec with @debug.Debug::{to_repr}
 
 ///|
-/// The v0.1 MT103 field table: tag, format expression, min/max occurrences and
+/// The supported MT103 field table: tag, format expression, min/max occurrences and
 /// the SWIFT sequence order. `format == ""` means "presence only".
 ///
 /// Scope note: this table intentionally covers the common customer-transfer
 /// fields only; options such as 23E, 26T, 50A/50F, 53B, 57D, 59A, 71B, 77T are
 /// reported as UNKNOWN_FIELD until they get their own reviewed spec entries.
 pub fn mt103_specs() -> Array[FieldSpec] {
-  let bic = "4!a2!a2!c[3!c]"
+  // Option A institution fields (52A/53A/54A/56A/57A): optional party
+  // identifier line (`[/1!a][/34x]`, matched as `/` + up to 34 X-chars)
+  // followed by the BIC on the next line.
+  let bic = "[/34x\n]4!a2!a2!c[3!c]"
   let party = "[/34x\n]4*35x"
   let specs : Array[FieldSpec] = [
     { tag: "20", format: "16x", min: 1, max: 1, order: 1, },
@@ -113,9 +116,11 @@ pub fn is_valid_yymmdd(s : String) -> Bool {
 }
 
 ///|
-/// True when `s` is a plausible SWIFT amount: 1..=15 characters, digits with at
-/// most one comma, starting with a digit; a trailing comma (`0,`) is allowed
-/// because real statement balances use it for zero fractional digits.
+/// True when `s` is a SWIFT amount within the exact fixed-point domain used by
+/// this library: 1..=15 characters, digits with at most one comma, starting
+/// with a digit, 1..=14 integer digits and at most 4 fractional digits. A
+/// trailing comma (`0,`) is allowed because real statement balances use it for
+/// zero fractional digits.
 pub fn is_valid_amount(s : String) -> Bool {
   let cs = s.to_array()
   let len = cs.length()
@@ -126,19 +131,27 @@ pub fn is_valid_amount(s : String) -> Bool {
     return false
   }
   let mut commas = 0
+  let mut int_digits = 0
+  let mut frac_digits = 0
+  let mut seen_comma = false
   for c in cs {
     if c == ',' {
       commas = commas + 1
+      seen_comma = true
     } else if !c.is_ascii_digit() {
       return false
+    } else if seen_comma {
+      frac_digits = frac_digits + 1
+    } else {
+      int_digits = int_digits + 1
     }
   }
-  commas <= 1
+  commas <= 1 && int_digits <= 14 && frac_digits <= 4
 }
 
 ///|
 /// True when `s` is a 3-letter uppercase ASCII currency code (ISO 4217 list
-/// membership is not enforced in v0.1).
+/// membership is not enforced).
 pub fn is_valid_currency(s : String) -> Bool {
   let cs = s.to_array()
   if cs.length() != 3 {
@@ -236,7 +249,7 @@ fn check_field_semantics(f : Field, issues : Array[Issue]) -> Unit {
 }
 
 ///|
-/// Validate an MT103 message against the v0.1 rule set.
+/// Validate an MT103 message against the supported rule set.
 ///
 /// Checks performed: block 1 length (25), block 2 message type (103), required
 /// fields and repeat limits, unknown fields, SWIFT format expressions, field
@@ -300,6 +313,14 @@ pub fn validate_mt103(msg : FinMessage) -> Array[Issue] {
       )
     }
   }
+  let ordering_count = count_tag(fields, "50A") +
+    count_tag(fields, "50F") +
+    count_tag(fields, "50K")
+  if ordering_count == 0 {
+    push_issue(
+      issues, "MISSING_REQUIRED", "50a", "required ordering customer 50a (50A/50F/50K) is missing; only 50K is modelled",
+    )
+  }
   let mut last_order = 0
   for f in fields {
     match find_spec(specs, f.tag) {
@@ -308,7 +329,7 @@ pub fn validate_mt103(msg : FinMessage) -> Array[Issue] {
           issues,
           "UNKNOWN_FIELD",
           f.tag,
-          "field " + f.tag + " is not in the v0.1 MT103 table",
+          "field " + f.tag + " is not in the supported MT103 table",
         )
       Some(spec) => {
         if spec.order < last_order {
