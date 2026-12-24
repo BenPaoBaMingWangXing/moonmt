@@ -2,7 +2,9 @@
 
 All notable changes to `moonmt` are recorded here. Verification numbers are
 from the repository's local `moon check -d` / `moon test -d` / coverage runs
-with MoonBit `0.1.20261207` (`moonc v1.0.0-rc2`).
+with MoonBit `0.1.20261207` (`moonc v1.0.0-rc2`); CI additionally runs the
+latest release installed by the CI script (`0.1.20261218` / `moonc v1.0.0-rc3`
+at the time of writing).
 
 ## 0.3.2 - 2026-12-24
 

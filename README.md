@@ -170,8 +170,10 @@ moon coverage analyze -- -f summary
 
 `cmd/main` is a minimal runnable example: it validates one MT103, validates one
 MT940 and reconciles the statement, printing the issue counts and the balance
-result. The module is verified with MoonBit `0.1.20261207` / `moonc v1.0.0-rc2`
-(the version installed by the CI script) and uses the current `#derive` syntax.
+result. The module is verified locally with MoonBit `0.1.20261207` / `moonc v1.0.0-rc2`
+and in CI with the current latest release installed by the CI script
+(`0.1.20261218` / `moonc v1.0.0-rc3` at the time of writing); it uses the current
+`#derive` syntax.
 
 CI (`.github/workflows/ci.yml`) runs, on pushes to `main` and pull requests:
 formatting/interface drift (`moon fmt` + `moon info` + `git diff --exit-code`),
