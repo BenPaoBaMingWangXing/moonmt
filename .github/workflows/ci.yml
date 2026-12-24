@@ -11,9 +11,7 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v5
-      - name: Install MoonBit (pinned for reproducible interface/format gates)
-        env:
-          MOONBIT_INSTALL_VERSION: "0.1.20261207"
+      - name: Install MoonBit
         run: |
           curl -fsSL https://cli.moonbitlang.com/install/unix.sh | bash
           echo "$HOME/.moon/bin" >> "$GITHUB_PATH"
@@ -23,7 +21,9 @@ jobs:
         run: |
           moon fmt
           moon info
-          git diff --exit-code
+          git diff --exit-code -- ':(exclude)*.mbti'
+          # the generator comment may differ across toolchain builds; everything else must match
+          git diff --exit-code --ignore-matching-lines='^// Generated' -- '*.mbti'
       - name: Check (warnings as errors)
         run: moon check -d
       - name: Build
