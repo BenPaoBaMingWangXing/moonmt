@@ -253,10 +253,11 @@ fn check_field_semantics(f : Field, issues : Array[Issue]) -> Unit {
 ///|
 /// Validate an MT103 message against the supported rule set.
 ///
-/// Checks performed: block 1 length (25), block 2 message type (103), required
-/// fields and repeat limits, unknown fields, SWIFT format expressions, field
-/// sequence order, 32A/33B/71F date/currency/amount, 71A charge code.
-/// Returns an empty array when the message is valid.
+/// Checks performed: required block 1 (length 25) and block 2 (I/O + 3-digit
+/// message type 103), required fields and repeat limits (including one 50a),
+/// unknown fields, SWIFT format expressions, field sequence order,
+/// 32A/33B/71F date/currency/amount, 71A charge code. Returns an empty array
+/// when the message is valid.
 pub fn validate_mt103(msg : FinMessage) -> Array[Issue] {
   let issues : Array[Issue] = []
   let fields = match msg.fields() {
@@ -276,19 +277,32 @@ pub fn validate_mt103(msg : FinMessage) -> Array[Issue] {
           "basic header must be 25 characters, got " + h.length().to_string(),
         )
       }
-    None => ()
+    None =>
+      push_issue(
+        issues, "MISSING_REQUIRED", "1", "required block 1 (basic header) is missing",
+      )
   }
-  match msg.message_type() {
-    Some(mt) =>
-      if mt != "103" {
-        push_issue(
-          issues,
-          "MSG_TYPE_MISMATCH",
-          "2",
-          "block 2 message type is " + mt + ", expected 103",
-        )
+  match msg.block("2") {
+    None =>
+      push_issue(
+        issues, "MISSING_REQUIRED", "2", "required block 2 (application header) is missing",
+      )
+    Some(_) =>
+      match msg.message_type() {
+        Some(mt) =>
+          if mt != "103" {
+            push_issue(
+              issues,
+              "MSG_TYPE_MISMATCH",
+              "2",
+              "block 2 message type is " + mt + ", expected 103",
+            )
+          }
+        None =>
+          push_issue(
+            issues, "MSG_TYPE_MISMATCH", "2", "block 2 header is malformed: expected I/O followed by 3 digits",
+          )
       }
-    None => ()
   }
   let specs = mt103_specs()
   for spec in specs {
@@ -321,6 +335,15 @@ pub fn validate_mt103(msg : FinMessage) -> Array[Issue] {
   if ordering_count == 0 {
     push_issue(
       issues, "MISSING_REQUIRED", "50a", "required ordering customer 50a (50A/50F/50K) is missing; only 50K is modelled",
+    )
+  } else if ordering_count > 1 {
+    push_issue(
+      issues,
+      "TOO_MANY",
+      "50a",
+      "ordering customer 50a appears " +
+      ordering_count.to_string() +
+      " times, at most 1",
     )
   }
   let mut last_order = 0

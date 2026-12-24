@@ -1,15 +1,16 @@
-# BenPaoBaMingWangXing/moonmt
+# moonmt
 
-Author: BenPaoBaMingWangXing
+Module: `BenPaoBaMingWangXing/moonmt` · Author: BenPaoBaMingWangXing
 
 SWIFT MT (ISO 15022 FIN) parser, validator, statement reconciliation and MT->ISO 20022 mapping analysis helper, written in pure MoonBit.
 
-> Status: **v0.3.1**. 47 tests pass with `moon test -d`; `moon check -d` is clean;
-> `moon run cmd/main` runs the example.
+> Status: **v0.3.2**. 57 tests pass with `moon test -d`; `moon check -d` is clean;
+> `moon run cmd/main` runs the example. Library line coverage from `moon coverage
+> analyze` is 874/921 (94.9%; see `CHANGELOG.md`).
 > What is implemented: FIN block/field parsing and lossless round-trip, SWIFT format
 > expressions, MT103 validation, MT940/MT950 statement parsing and single / multi-page
 > balance reconciliation, read-only MT->MX candidate mapping tables, and an external
-> corpus check against three fixtures from Prowide Core (Apache-2.0).
+> corpus/oracle check against three fixtures from Prowide Core (Apache-2.0).
 > What is not implemented: execution-level differential testing against another
 > parser, and production MX generation (see Limits).
 
@@ -27,17 +28,23 @@ SWIFT MT (ISO 15022 FIN) parser, validator, statement reconciliation and MT->ISO
 - `FinMessage::fields` / `parse_fields` - `:TAG:value` fields, continuation
   lines (blank narrative lines are kept as empty continuation lines), colons
   inside values.
-- `validate_format(value, spec)` - SWIFT field-format expressions: `n a c d x`,
-  `N!k` exact, `Nk` up-to, `[...]` optional group, `N*35x` multi-line narrative.
+- `validate_format(value, spec)` - SWIFT field-format expressions: `n a c d x`
+  (`a`/`c` accept uppercase only), `N!k` exact, `Nk` up-to, `[...]` optional
+  group, `N*35x` multi-line narrative. Literal separators in a format string are
+  limited to `/` and newline; `[...]` nesting is limited to 16 levels
+  (`NestingTooDeep`); any other stray character is `UnknownFormat`.
 
 ### 2. MT103 validation
 
-`validate_mt103(msg)` / `validate_text(text)` check block 1 length (25), block 2
-message type (103), required fields and repeat limits, unknown fields, formats,
-MT103 sequence order, 32A/33B/71F date/currency/amount and 71A charge codes.
-The ordering customer is required: when none of `50A`/`50F`/`50K` is present a
-`MISSING_REQUIRED` issue with tag `50a` is reported (only `50K` has a field
-spec; `50A`/`50F` are reported as `UNKNOWN_FIELD`).
+`validate_mt103(msg)` / `validate_text(text)` check required blocks 1 and 2:
+missing block 1/2 reports `MISSING_REQUIRED` tag `1`/`2`, block 1 length must be
+25 (`BASIC_HEADER_LENGTH`), block 2 must be `I/O` + 3 digits with message type
+103 (otherwise `MSG_TYPE_MISMATCH`). It also checks required fields and repeat
+limits, unknown fields, formats, MT103 sequence order, 32A/33B/71F
+date/currency/amount and 71A charge codes. The ordering customer is required:
+when none of `50A`/`50F`/`50K` is present a `MISSING_REQUIRED` issue with tag
+`50a` is reported; more than one of them reports `TOO_MANY` tag `50a` (only
+`50K` has a field spec; `50A`/`50F` are reported as `UNKNOWN_FIELD`).
 Issue codes: `PARSE`, `BASIC_HEADER_LENGTH`, `MSG_TYPE_MISMATCH`,
 `MISSING_REQUIRED`, `TOO_MANY`, `UNKNOWN_FIELD`, `OUT_OF_ORDER`, `FORMAT`,
 `INVALID_DATE`, `INVALID_CURRENCY`, `INVALID_AMOUNT`, `INVALID_CHARGES_CODE`.
@@ -73,15 +80,17 @@ reported as `UNKNOWN_FIELD`.
   `first opening + all movements == last closing` (`balanced`). Wrong
   continuation tags return `Err(InvalidStatementChain(..))`.
 - `validate_statement(msg)` / `validate_mt940` / `validate_mt950` /
-  `validate_statement_text(text)` add statement checks: required/duplicate
-  fields, formats, order (`20 21 25|25P 28C` header, opening `60F/60M`, `61`/`86`
-  entries, closing `62F/62M`, `64` before `65`), `28C` format, balance
-  semantics, currency consistency, `STATEMENT_NOT_BALANCED`, and field 86
-  narrative limits (max 6 lines of 65 X-chars; blank lines allowed; 86 may
-  appear after the opening balance, including after the closing balance).
-  Account identification accepts `25` (`35x`) or `25P` (`35x` account line
-  followed by a BIC line). MT950 rejects `86` and `21` as `UNKNOWN_FIELD`
-  (neither is in the MT950 field table).
+  `validate_statement_text(text)` add statement checks: required blocks 1 and 2
+  (same rules as MT103, missing -> `MISSING_REQUIRED` tag `1`/`2`, malformed
+  header -> `MSG_TYPE_MISMATCH`), required/duplicate fields, formats, order
+  (`20 21 25|25P 28C` header, opening `60F/60M`, `61`/`86` entries, closing
+  `62F/62M`, `64` before `65`), `28C` format, balance semantics, currency
+  consistency, `STATEMENT_NOT_BALANCED`, and field 86 narrative limits (1..=6
+  lines of at most 65 X-chars; empty value rejected; blank lines inside a
+  non-empty narrative allowed; 86 must follow a `61` line or appear after the
+  closing balance). Account identification accepts `25` (`35x`) or `25P` (`35x`
+  account line followed by a BIC line). MT950 rejects `86` and `21` as
+  `UNKNOWN_FIELD` (neither is in the MT950 field table).
 - `validate_statement_chain(msgs)` / `validate_statement_chain_texts(texts)` add
   `CHAIN_EMPTY`, `CHAIN_STRUCTURE`, `CHAIN_LINK_MISMATCH`, `CHAIN_NOT_BALANCED`.
 
@@ -91,8 +100,12 @@ reported as `UNKNOWN_FIELD`.
   three rows: date, amount, currency attribute).
 - `mt940_to_camt053_mapping()` - 12 rows over statement fields.
 - Each row has `message`, `mt_tag`, `mx_path`, `quality` (`direct` / `transform`
-  / `needs_review`), `note`. Helpers: `mapping_for`, `mapping_for_tags`,
-  `unmapped_tags`, `summarize_mapping`.
+  / `needs_review`), `note`. `mx_path` is a normalized relative element path
+  rooted at `FIToFICstmrCdtTrf/CdtTrfTxInf/...` (pacs.008) or
+  `BkToCstmrStmt/Stmt/...` (camt.053); a trailing `@Attr` names an attribute;
+  the empty path is used only for the `needs_review` row with no direct element
+  (MT940 `21`). Helpers: `mapping_for`, `mapping_for_tags`, `unmapped_tags`,
+  `summarize_mapping`.
 - **These are candidate analysis rows, not a normative CBPR+ transformation.**
   They were cross-checked on 2026-12-21 against public references (Bank of
   America camt.053 guide, paymentbrief.com, Radarbg mapping CSV, finray.tech);
@@ -127,7 +140,9 @@ A complete runnable program is in `cmd/main/main.mbt` (`moon run cmd/main`).
   reconciliation: 1..=15 characters, digits with at most one comma, at most 14
   integer digits and at most 4 fractional digits (a trailing comma such as `0,`
   is allowed). ISO 4217 code lists and currency-specific decimal places are not
-  enforced. Block 1/2 headers are only shallow-checked.
+  enforced. Block 1/2 headers are checked for existence, block 1 length, block 2
+  shape (`I/O` + 3 digits) and message type; BIC/session/sequence content is
+  not validated, and blocks 3/5 are optional and not validated.
 - `:61:` parsing follows the Prowide `Field61` component layout and is covered
   by the external fixtures below, but it is still a layout/format check, not the
   full SWIFT network validation rule set (for example semantic transaction-code
@@ -137,8 +152,11 @@ A complete runnable program is in `cmd/main/main.mbt` (`moon run cmd/main`).
   (`60M` first) are rejected.
 - The MT->MX matrix is a candidate mapping aid, not a conformant converter.
 - External evidence: 3 statement messages extracted from Prowide Core test
-  sources (Apache-2.0) are embedded and pass parse / validate / reconcile; there
-  is no execution-level differential run against another parser yet.
+  sources (Apache-2.0) are embedded and pass parse / validate / reconcile. The
+  tests also replicate Prowide's own expected values for those fixtures (11 and
+  6 field values, block 1/2 components, block 5 `CHK`, user block `S` `REF`,
+  and the CRLF round-trip) — see `testdata/PROVENANCE.md`. There is still no
+  execution-level differential run against another parser.
 - API is not frozen.
 
 ## Build and test
@@ -147,13 +165,19 @@ A complete runnable program is in `cmd/main/main.mbt` (`moon run cmd/main`).
 moon check -d
 moon test -d
 moon run cmd/main
+moon coverage analyze -- -f summary
 ```
 
 `cmd/main` is a minimal runnable example: it validates one MT103, validates one
 MT940 and reconciles the statement, printing the issue counts and the balance
 result. The module is verified with MoonBit `0.1.20261207` / `moonc v1.0.0-rc2`
-(the version installed by the CI script) and uses the current `#derive` syntax. CI (`.github/workflows/ci.yml`) runs `moon check -d`, `moon build`,
-`moon test -d` and `moon run cmd/main` on pushes to `main` and on pull requests.
+(the version installed by the CI script) and uses the current `#derive` syntax.
+
+CI (`.github/workflows/ci.yml`) runs, on pushes to `main` and pull requests:
+formatting/interface drift (`moon fmt` + `moon info` + `git diff --exit-code`),
+`moon check -d`, `moon build`, `moon test -d`, wasm-gc and js test targets, a
+coverage summary, `moon run cmd/main`, and `moon build --target wasm`.
+See `CHANGELOG.md` for per-version changes.
 
 ## License
 

@@ -6,6 +6,13 @@
 /// - `"transform"`: deterministic conversion (split, reformat, code lookup)
 /// - `"needs_review"`: ambiguous, context-dependent, or lossy; a human must decide
 ///
+/// `mx_path` is a normalized element path relative to the message root:
+/// - pacs.008 rows start at `FIToFICstmrCdtTrf/CdtTrfTxInf/...`
+/// - camt.053 rows start at `BkToCstmrStmt/Stmt/...`
+/// - segments are element names in UpperCamelCase; a trailing `@Attr` names an
+///   attribute of the preceding element; an empty path means "no direct element"
+///   (used only for `needs_review` rows).
+///
 /// This table is an analysis aid for the MT->MX gap report, **not** a normative
 /// CBPR+ / MyStandards transformation.
 ///
@@ -51,64 +58,140 @@ pub fn is_mapping_quality(q : String) -> Bool {
 /// MT103 (customer credit transfer) -> pacs.008 candidate mapping rows.
 pub fn mt103_to_pacs008_mapping() -> Array[MappingEntry] {
   let m = "pacs.008"
+  let p = "FIToFICstmrCdtTrf/CdtTrfTxInf"
   let rows : Array[MappingEntry] = [
     map_row(
-      m, "20", "CdtTrfTxInf/PmtId/InstrId", "direct", "sender reference -> instruction ID; public CBPR+ examples use the 16x limit",
+      m,
+      "20",
+      p + "/PmtId/InstrId",
+      "direct",
+      "sender reference -> instruction ID; public CBPR+ examples use the 16x limit",
     ),
     map_row(
-      m, "21", "CdtTrfTxInf/PmtId/TxId", "needs_review", "related reference has no 1:1 MX element; may be dropped or carried in remittance",
+      m,
+      "21",
+      p + "/PmtId/TxId",
+      "needs_review",
+      "related reference has no 1:1 MX element; may be dropped or carried in remittance",
     ),
     map_row(
-      m, "23B", "CdtTrfTxInf/PmtTpInf/LclInstrm/Prtry", "needs_review", "no direct CBPR+ element; some banks map CRED to LclInstrm/Prtry (implementation choice)",
+      m,
+      "23B",
+      p + "/PmtTpInf/LclInstrm/Prtry",
+      "needs_review",
+      "no direct CBPR+ element; some banks map CRED to LclInstrm/Prtry (implementation choice)",
     ),
     map_row(
-      m, "32A", "IntrBkSttlmDt", "transform", "first 6 digits YYMMDD -> ISODate",
+      m,
+      "32A",
+      p + "/IntrBkSttlmDt",
+      "transform",
+      "first 6 digits YYMMDD -> ISODate",
     ),
     map_row(
-      m, "32A", "IntrBkSttlmAmt", "transform", "amount digits/comma -> decimal with '.'",
+      m,
+      "32A",
+      p + "/IntrBkSttlmAmt",
+      "transform",
+      "amount digits/comma -> decimal with '.'",
     ),
     map_row(
-      m, "32A", "IntrBkSttlmAmt/@Ccy", "transform", "3-letter currency -> attribute",
+      m,
+      "32A",
+      p + "/IntrBkSttlmAmt/@Ccy",
+      "transform",
+      "3-letter currency -> attribute",
     ),
     map_row(
-      m, "33B", "CdtTrfTxInf/InstdAmt", "transform", "instructed amount; currency+amount -> amount element with @Ccy",
+      m,
+      "33B",
+      p + "/InstdAmt",
+      "transform",
+      "instructed amount; currency+amount -> amount element with @Ccy on InstdAmt",
     ),
     map_row(
-      m, "50K", "Dbtr + DbtrAcct", "needs_review", "party name/address lines must be structured (PstlAdr); account line -> DbtrAcct",
+      m,
+      "50K",
+      p + "/Dbtr/Pty",
+      "needs_review",
+      "party name/address lines must be structured (PstlAdr); account line -> DbtrAcct/Id",
     ),
     map_row(
-      m, "52A", "DbtrAgt/FinInstnId/BICFI", "needs_review", "BIC -> BICFI; which agent role applies depends on the scenario",
+      m,
+      "52A",
+      p + "/DbtrAgt/FinInstnId/BICFI",
+      "needs_review",
+      "BIC -> BICFI; which agent role applies depends on the scenario",
     ),
     map_row(
-      m, "53A", "InstgAgt / SttlmInf", "needs_review", "sender's correspondent role maps by scenario",
+      m,
+      "53A",
+      p + "/SttlmInf/InstgRmbrsmntAgt/FinInstnId/BICFI",
+      "needs_review",
+      "sender's correspondent role maps by scenario",
     ),
     map_row(
-      m, "54A", "InstdAgt / SttlmInf", "needs_review", "receiver's correspondent role maps by scenario",
+      m,
+      "54A",
+      p + "/SttlmInf/InstdRmbrsmntAgt/FinInstnId/BICFI",
+      "needs_review",
+      "receiver's correspondent role maps by scenario",
     ),
     map_row(
-      m, "56A", "IntrmyAgt1/FinInstnId/BICFI", "transform", "BIC -> BICFI; intermediary agent",
+      m,
+      "56A",
+      p + "/IntrmyAgt1/FinInstnId/BICFI",
+      "transform",
+      "BIC -> BICFI; intermediary agent",
     ),
     map_row(
-      m, "57A", "CdtrAgt/FinInstnId/BICFI", "transform", "BIC -> BICFI; account-with institution",
+      m,
+      "57A",
+      p + "/CdtrAgt/FinInstnId/BICFI",
+      "transform",
+      "BIC -> BICFI; account-with institution",
     ),
     map_row(
-      m, "59", "Cdtr + CdtrAcct", "needs_review", "beneficiary name/address must be structured; account line -> CdtrAcct",
+      m,
+      "59",
+      p + "/Cdtr/Pty",
+      "needs_review",
+      "beneficiary name/address must be structured; account line -> CdtrAcct/Id",
     ),
     map_row(
-      m, "70", "RmtInf/Ustrd", "transform", "concatenate narrative lines; MX length/character limits may truncate",
+      m,
+      "70",
+      p + "/RmtInf/Ustrd",
+      "transform",
+      "concatenate narrative lines; MX length/character limits may truncate",
     ),
     map_row(
-      m, "71A", "ChrgBr", "transform", "OUR->DEBT, SHA->SHAR, BEN->CRED (common CBPR+ practice); confirm rule book",
+      m,
+      "71A",
+      p + "/ChrgBr",
+      "transform",
+      "OUR->DEBT, SHA->SHAR, BEN->CRED (common CBPR+ practice); confirm rule book",
     ),
     map_row(
-      m, "71F", "ChrgsInf/Amt (+ @Ccy)", "transform", "repeats up to 2 -> ChrgsInf entries",
+      m,
+      "71F",
+      p + "/ChrgsInf/Amt",
+      "transform",
+      "currency -> ChrgsInf/Amt/@Ccy; repeats up to 2 -> ChrgsInf entries",
     ),
     map_row(
-      m, "72", "InstrForCdtrAgt/InstrForCdtrAgt/InstrInf or InstrForNxtAgt", "needs_review",
-      "structured sender-to-receiver codes need parsing per CBPR+",
+      m,
+      "72",
+      p + "/InstrForCdtrAgt/InstrInf",
+      "needs_review",
+      "or InstrForNxtAgt/InstrInf; structured sender-to-receiver codes need parsing per CBPR+",
     ),
     map_row(
-      m, "77B", "RmtInf/Ustrd (appended)", "needs_review", "regulatory reporting text has no dedicated MX element",
+      m,
+      "77B",
+      p + "/RmtInf/Ustrd",
+      "needs_review",
+      "regulatory reporting text has no dedicated MX element; appended to remittance information",
     ),
   ]
   rows
@@ -118,44 +201,75 @@ pub fn mt103_to_pacs008_mapping() -> Array[MappingEntry] {
 /// MT940 (bank statement) -> camt.053 candidate mapping rows.
 pub fn mt940_to_camt053_mapping() -> Array[MappingEntry] {
   let m = "camt.053"
+  let c = "BkToCstmrStmt/Stmt"
   let rows : Array[MappingEntry] = [
     map_row(
-      m, "20", "Stmt/Id", "transform", "statement message reference -> statement identification (35-char limit)",
+      m,
+      "20",
+      c + "/Id",
+      "transform",
+      "statement message reference -> statement identification (35-char limit)",
     ),
     map_row(
-      m, "21", "(no direct element)", "needs_review", "related reference is not carried 1:1",
+      m, "21", "", "needs_review", "no direct camt.053 element; related reference is not carried 1:1",
     ),
     map_row(
-      m, "25", "Stmt/Acct/Id", "needs_review", "account text must map to IBAN or Othr/Id",
+      m,
+      "25",
+      c + "/Acct/Id",
+      "needs_review",
+      "account text must map to IBAN or Othr/Id",
     ),
     map_row(
-      m, "28C", "Stmt/ElctrncSeqNb + Stmt/LglSeqNb", "transform", "number/sequence split at '/'; which side is legal vs electronic sequence depends on the implementation",
+      m,
+      "28C",
+      c + "/ElctrncSeqNb",
+      "transform",
+      "number/sequence split at '/'; Stmt/LglSeqNb may take the other side depending on the implementation",
     ),
     map_row(
-      m, "60F", "Bal (OPBD): Tp + Amt/@Ccy + CdtDbtInd + Dt", "transform", "opening balance -> OPBD balance with CRDT/DBIT from C/D mark",
+      m,
+      "60F",
+      c + "/Bal",
+      "transform",
+      "opening balance -> Bal with Tp=OPBD, Amt/@Ccy, CdtDbtInd and Dt",
     ),
     map_row(
-      m, "60M", "Bal (PRCD): previously closed booked", "transform", "intermediate opening balance for multi-page statements -> PRCD (some guides use OPBD)",
+      m,
+      "60M",
+      c + "/Bal",
+      "transform",
+      "Bal with Tp=PRCD; some guides use OPBD",
     ),
     map_row(
-      m, "61", "Ntry (ValDt/BookgDt/Amt/CdtDbtInd/RvslInd/BkTxCd/Refs)", "needs_review",
-      "value date -> ValDt/Dt, entry date -> BookgDt/Dt, C/D -> CdtDbtInd CRDT/DBIT, RC/RD -> RvslInd=true with flipped CdtDbtInd, tx code -> BkTxCd/Prtry/Cd (or domestic code), customer ref -> TxDtls/Refs/EndToEndId only when :86: has no EREF, bank ref -> AcctSvcrRef, second line -> AddtlNtryInf",
+      m,
+      "61",
+      c + "/Ntry",
+      "needs_review",
+      "one Ntry per 61: ValDt/Dt, BookgDt/Dt, Amt, CdtDbtInd CRDT/DBIT, RC/RD -> RvslInd=true with flipped CdtDbtInd, BkTxCd/Prtry/Cd, Refs/EndToEndId only when :86: has no EREF, AcctSvcrRef, second line -> AddtlNtryInf",
+    ),
+    map_row(m, "62F", c + "/Bal", "transform", "Bal with Tp=CLBD"),
+    map_row(
+      m,
+      "62M",
+      c + "/Bal",
+      "needs_review",
+      "Bal with Tp=ITBD, or CLBD with SubTp=INTM; guides differ",
+    ),
+    map_row(m, "64", c + "/Bal", "transform", "Bal with Tp=CLAV"),
+    map_row(
+      m,
+      "65",
+      c + "/Bal",
+      "transform",
+      "Bal with Tp=FWAV (repeatable; some public converters omit it)",
     ),
     map_row(
-      m, "62F", "Bal (CLBD)", "transform", "closing balance -> CLBD balance",
-    ),
-    map_row(
-      m, "62M", "Bal (ITBD or CLBD + SubTp INTM)", "needs_review", "intermediate closing balance; guides differ between ITBD and CLBD/INTM",
-    ),
-    map_row(
-      m, "64", "Bal (CLAV)", "transform", "closing available balance -> CLAV",
-    ),
-    map_row(
-      m, "65", "Bal (FWAV)", "transform", "forward available balance -> FWAV (repeatable; some public converters omit it)",
-    ),
-    map_row(
-      m, "86", "Ntry/AddtlNtryInf or NtryDtls/TxDtls/RmtInf + structured EREF/MREF/NAME fields",
-      "needs_review", "structured subfields (EREF, MREF, NAME/ORDP, etc.) must be parsed into TxDtls references/parties; general narrative -> AddtlNtryInf",
+      m,
+      "86",
+      c + "/Ntry/NtryDtls/TxDtls/RmtInf",
+      "needs_review",
+      "structured subfields (EREF, MREF, NAME/ORDP, etc.) must be parsed into TxDtls references/parties; general narrative -> AddtlNtryInf",
     ),
   ]
   rows

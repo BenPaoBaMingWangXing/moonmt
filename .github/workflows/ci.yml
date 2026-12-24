@@ -17,11 +17,24 @@ jobs:
           echo "$HOME/.moon/bin" >> "$GITHUB_PATH"
       - name: Show toolchain versions
         run: moon version --all
+      - name: Formatting and interfaces are up to date
+        run: |
+          moon fmt
+          moon info
+          git diff --exit-code
       - name: Check (warnings as errors)
         run: moon check -d
       - name: Build
         run: moon build
       - name: Test
         run: moon test -d
+      - name: Test (wasm-gc target)
+        run: moon test --target wasm-gc -d
+      - name: Test (js target)
+        run: moon test --target js -d
+      - name: Coverage summary
+        run: moon coverage analyze -- -f summary
       - name: Run example
         run: moon run cmd/main
+      - name: Build example (wasm target)
+        run: moon build --target wasm

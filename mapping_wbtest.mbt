@@ -97,3 +97,58 @@ test "mapping: lookups, tag filtering and unmapped detection" {
   }
   assert_eq(reviews, 2)
 }
+
+///|
+fn path_like(p : String) -> Bool {
+  if p == "" {
+    return true
+  }
+  let cs = p.to_array()
+  if !cs[0].is_ascii_uppercase() {
+    return false
+  }
+  let mut prev_slash = false
+  let mut i = 0
+  while i < cs.length() {
+    let c = cs[i]
+    if c.is_ascii_alphabetic() || c.is_ascii_digit() {
+      prev_slash = false
+    } else if c == '/' {
+      if prev_slash || i == cs.length() - 1 {
+        return false
+      }
+      prev_slash = true
+    } else if c == '@' {
+      if i == 0 ||
+        cs[i - 1] != '/' ||
+        i + 1 >= cs.length() ||
+        !cs[i + 1].is_ascii_uppercase() {
+        return false
+      }
+      prev_slash = false
+    } else {
+      return false
+    }
+    i = i + 1
+  }
+  true
+}
+
+///|
+test "mapping: mx_path values are normalized element paths" {
+  for e in mt103_to_pacs008_mapping() {
+    assert_true(e.mx_path.has_prefix("FIToFICstmrCdtTrf/CdtTrfTxInf/"))
+    assert_true(path_like(e.mx_path))
+  }
+  let mut empty_paths = 0
+  for e in mt940_to_camt053_mapping() {
+    assert_true(path_like(e.mx_path))
+    if e.mx_path == "" {
+      empty_paths = empty_paths + 1
+      assert_true(e.quality == "needs_review")
+    } else {
+      assert_true(e.mx_path.has_prefix("BkToCstmrStmt/Stmt/"))
+    }
+  }
+  assert_eq(empty_paths, 1)
+}

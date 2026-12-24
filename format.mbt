@@ -55,6 +55,7 @@ fn parse_fmt_seq(
   chars : Array[Char],
   start : Int32,
   inside_group : Bool,
+  depth : Int32,
 ) -> Result[(Array[FmtNode], Int32), MtError] {
   let nodes : Array[FmtNode] = []
   let n = chars.length()
@@ -68,7 +69,10 @@ fn parse_fmt_seq(
       return Err(UnclosedGroup)
     }
     if c == '[' {
-      match parse_fmt_seq(chars, i + 1, true) {
+      if depth >= 16 {
+        return Err(NestingTooDeep)
+      }
+      match parse_fmt_seq(chars, i + 1, true, depth + 1) {
         Ok(pair) => {
           nodes.push(Opt(pair.0))
           i = pair.1
@@ -128,8 +132,12 @@ fn parse_fmt_seq(
       }
       continue
     }
-    nodes.push(Lit(c))
-    i = i + 1
+    if c == '/' || c == '\n' {
+      nodes.push(Lit(c))
+      i = i + 1
+      continue
+    }
+    return Err(UnknownFormat(c))
   }
   if inside_group {
     return Err(UnclosedGroup)
@@ -141,7 +149,7 @@ fn parse_fmt_seq(
 /// Compile a SWIFT field-format expression into a matcher tree.
 pub fn parse_format(spec : String) -> Result[FmtNode, MtError] {
   let chars = spec.to_array()
-  match parse_fmt_seq(chars, 0, false) {
+  match parse_fmt_seq(chars, 0, false, 0) {
     Ok(pair) => Ok(Seq(pair.0))
     Err(e) => Err(e)
   }

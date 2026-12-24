@@ -2,9 +2,10 @@
 /// Validate an MT940/MT950 statement message (amounts in the statement currency
 /// are checked structurally; no currency-specific decimal rules are applied).
 ///
-/// Checks: message type 940/950, required/duplicate fields, SWIFT format
-/// expressions, statement sequence order, balance D/C mark / date / currency /
-/// amount, currency consistency across balances, `:61:` line parsing and
+/// Checks: required block 1 (length 25) and block 2 (I/O + 3-digit message
+/// type 940 or 950), required/duplicate fields, SWIFT format expressions,
+/// statement sequence order, balance D/C mark / date / currency / amount,
+/// currency consistency across balances, `:61:` line parsing and
 /// `opening + movements == closing` reconciliation.
 pub fn validate_statement(msg : FinMessage) -> Array[Issue] {
   let issues : Array[Issue] = []
@@ -15,19 +16,44 @@ pub fn validate_statement(msg : FinMessage) -> Array[Issue] {
       return issues
     }
   }
-  let mt = msg.message_type()
-  match mt {
-    Some(t) =>
-      if t != "940" && t != "950" {
+  match msg.block("1") {
+    Some(h) =>
+      if h.length() != 25 {
         push_issue(
           issues,
-          "MSG_TYPE_MISMATCH",
-          "2",
-          "block 2 message type is " + t + ", expected 940 or 950",
+          "BASIC_HEADER_LENGTH",
+          "1",
+          "basic header must be 25 characters, got " + h.length().to_string(),
         )
       }
-    None => ()
+    None =>
+      push_issue(
+        issues, "MISSING_REQUIRED", "1", "required block 1 (basic header) is missing",
+      )
   }
+  match msg.block("2") {
+    None =>
+      push_issue(
+        issues, "MISSING_REQUIRED", "2", "required block 2 (application header) is missing",
+      )
+    Some(_) =>
+      match msg.message_type() {
+        Some(t) =>
+          if t != "940" && t != "950" {
+            push_issue(
+              issues,
+              "MSG_TYPE_MISMATCH",
+              "2",
+              "block 2 message type is " + t + ", expected 940 or 950",
+            )
+          }
+        None =>
+          push_issue(
+            issues, "MSG_TYPE_MISMATCH", "2", "block 2 header is malformed: expected I/O followed by 3 digits",
+          )
+      }
+  }
+  let mt = msg.message_type()
   let is_950 = match mt {
     Some(t) => t == "950"
     None => false
@@ -229,9 +255,14 @@ pub fn validate_statement(msg : FinMessage) -> Array[Issue] {
 }
 
 ///|
-/// Field 86 narrative: at most 6 lines, each at most 65 SWIFT X characters.
-/// Empty lines are allowed (real bank statements keep blank narrative lines).
+/// Field 86 narrative: 1..=6 lines, each at most 65 SWIFT X characters.
+/// an empty value is rejected (matches `6*65x` requiring at least one line);
+/// blank lines inside a non-empty narrative are allowed (real bank statements
+/// keep blank narrative lines).
 pub fn validate_86_narrative(value : String) -> Bool {
+  if value.length() == 0 {
+    return false
+  }
   let lines = split_lines(value.to_array())
   if lines.length() > 6 {
     return false
@@ -340,6 +371,7 @@ fn statement_order_issues(fields : Array[Field], issues : Array[Issue]) -> Unit 
   // stage: 0 = header, 1 = after opening balance, 2 = after closing balance
   let mut stage = 0
   let mut rank = 0
+  let mut seen_61 = false
   let mut seen_64 = false
   let mut seen_65 = false
   for f in fields {
@@ -372,11 +404,13 @@ fn statement_order_issues(fields : Array[Field], issues : Array[Issue]) -> Unit 
         push_issue(
           issues, "OUT_OF_ORDER", tag, "field 61 is out of the statement sequence order",
         )
+      } else {
+        seen_61 = true
       }
     } else if tag == "86" {
-      if stage < 1 {
+      if !((stage == 1 && seen_61) || stage == 2) {
         push_issue(
-          issues, "OUT_OF_ORDER", "86", "field 86 must appear after the opening balance",
+          issues, "OUT_OF_ORDER", "86", "field 86 must follow a 61 statement line or appear after the closing balance",
         )
       }
     } else if tag == "62F" || tag == "62M" {

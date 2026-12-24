@@ -9,7 +9,8 @@ endorsed by or affiliated with SWIFT.
 
 Third-party test data
 ---------------------
-Three statement fixtures embedded in prowide_external_wbtest.mbt are derived
-from the test sources of Prowide Core (https://github.com/prowide/prowide-core),
+Three statement fixtures and their expected values (oracle assertions) embedded
+in prowide_external_wbtest.mbt are derived from the test sources of Prowide
+Core (https://github.com/prowide/prowide-core),
 Copyright 2006 Prowide, licensed under the Apache License, Version 2.0.
 See testdata/PROVENANCE.md for details.

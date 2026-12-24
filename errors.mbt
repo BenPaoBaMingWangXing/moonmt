@@ -14,6 +14,7 @@ pub enum MtError {
   ContinuationWithoutField(Int32)
   UnknownFormat(Char)
   UnclosedGroup
+  NestingTooDeep
   FormatMismatch(String, String)
   UnsupportedFormat(String)
   InvalidAmount(String)
@@ -48,6 +49,7 @@ pub fn MtError::message(self : MtError) -> String {
       "continuation line without a preceding field at line " + at.to_string()
     UnknownFormat(c) => "unknown format kind or character: " + c.to_string()
     UnclosedGroup => "unclosed '[' group in format"
+    NestingTooDeep => "format expression nesting exceeds 16 levels"
     FormatMismatch(value, fmt) =>
       "value '" + value + "' does not match format '" + fmt + "'"
     UnsupportedFormat(s) => "unsupported format: " + s
