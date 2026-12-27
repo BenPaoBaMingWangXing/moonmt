@@ -36,7 +36,9 @@ jobs:
         run: moon test --target js -d
       - name: Coverage summary
         run: moon coverage analyze -- -f summary
-      - name: Run example
+      - name: Run example (cmd/main)
         run: moon run cmd/main
-      - name: Build example (wasm target)
+      - name: Run example (examples/mapping_report)
+        run: moon run examples/mapping_report
+      - name: Build examples (wasm target)
         run: moon build --target wasm

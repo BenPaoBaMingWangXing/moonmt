@@ -6,6 +6,21 @@ with MoonBit `0.1.20261207` (`moonc v1.0.0-rc2`); CI additionally runs the
 latest release installed by the CI script (`0.1.20261218` / `moonc v1.0.0-rc3`
 at the time of writing).
 
+## 0.3.3 - 2026-12-27
+
+- Docs: README now documents requirements (`moonc >= 1.0.0-rc3`), installation
+  (`moon add BenPaoBaMingWangXing/moonmt` and clone-from-source), a runnable
+  quick example with expected output, the repository layout and the current
+  locally verified toolchain (`0.1.20261218` / `moonc v1.0.0-rc3+59b6157b9`).
+- Examples: `cmd/main` now also shows the MT103 lossless round-trip, a two-page
+  MT940 chain validation/reconciliation and both mapping summaries; added the
+  runnable `examples/mapping_report` program and plain `examples/*.fin` sample
+  messages.
+- CI: added a step running `examples/mapping_report`; the format/interface
+  drift gate still tolerates generator-comment drift in `*.mbti`.
+- Chore: regenerated `*.mbti` with the current `moon info` (generator comment
+  updated); no library API or behaviour changes; 57 tests unchanged.
+
 ## 0.3.2 - 2026-12-24
 
 - Validation: missing block 1 / block 2 and malformed block 2 headers are now

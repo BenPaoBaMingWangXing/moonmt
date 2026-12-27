@@ -4,7 +4,7 @@ Module: `BenPaoBaMingWangXing/moonmt` · Author: BenPaoBaMingWangXing
 
 SWIFT MT (ISO 15022 FIN) parser, validator, statement reconciliation and MT->ISO 20022 mapping analysis helper, written in pure MoonBit.
 
-> Status: **v0.3.2**. 57 tests pass with `moon test -d`; `moon check -d` is clean;
+> Status: **v0.3.3**. 57 tests pass with `moon test -d`; `moon check -d` is clean;
 > `moon run cmd/main` runs the example. Library line coverage from `moon coverage
 > analyze` is 874/921 (94.9%; see `CHANGELOG.md`).
 > What is implemented: FIN block/field parsing and lossless round-trip, SWIFT format
@@ -13,6 +13,28 @@ SWIFT MT (ISO 15022 FIN) parser, validator, statement reconciliation and MT->ISO
 > corpus/oracle check against three fixtures from Prowide Core (Apache-2.0).
 > What is not implemented: execution-level differential testing against another
 > parser, and production MX generation (see Limits).
+
+## Requirements
+
+- MoonBit CLI with `moonc >= 1.0.0-rc3`. Verified locally with `moon
+  0.1.20261218` / `moonc v1.0.0-rc3+59b6157b9`; CI installs the current release
+  with the MoonBit install script.
+
+## Installation
+
+Add the package to an existing MoonBit module:
+
+```bash
+moon add BenPaoBaMingWangXing/moonmt
+```
+
+Or clone the repository and run the bundled example from source:
+
+```bash
+git clone https://github.com/BenPaoBaMingWangXing/moonmt.git
+cd moonmt
+moon run cmd/main
+```
 
 ## What it does
 
@@ -115,11 +137,12 @@ reported as `UNKNOWN_FIELD`.
 
 ## Quick example
 
-With the package added as a dependency (import alias `@moonmt`, as in
-`cmd/main/moon.pkg`), this function validates an MT103 and prints `0`:
+With the package added (`moon add BenPaoBaMingWangXing/moonmt`) and imported as
+`@moonmt` in a package's `moon.pkg` (see `cmd/main/moon.pkg`), this runnable
+program validates an MT103 and prints `0` when the message is clean:
 
 ```moonbit
-fn check_mt103() -> Unit {
+fn main {
   let msg : String =
     "{1:F01BANKCNBJAXXX0000000000}{2:I103BANKDEFFAXXXN}{4:\n" +
     ":20:REF1\n:23B:CRED\n:32A:261221USD1,00\n" +
@@ -131,7 +154,45 @@ fn check_mt103() -> Unit {
 }
 ```
 
-A complete runnable program is in `cmd/main/main.mbt` (`moon run cmd/main`).
+This snippet was verified in a fresh consumer module created with `moon new`
+and `moon add BenPaoBaMingWangXing/moonmt`: `moon run` printed `0`.
+
+A larger runnable program is in `cmd/main/main.mbt` (`moon run cmd/main`). It
+also checks the MT103 block round-trip, validates and reconciles a two-page
+MT940 chain and summarizes both mapping tables. Output:
+
+```text
+MT103 blocks: 3 round-trip=true
+MT103 validation issues: 0
+MT940 page 1 validation issues: 0
+MT940 chain validation issues: 0
+MT940 pages=2 links_ok=true balanced=true difference=0.0000
+MT103->pacs.008 mapping rows: 19 (direct=1, transform=9, needs_review=9)
+MT940->camt.053 mapping rows: 12 (direct=0, transform=7, needs_review=5)
+```
+
+`moon run examples/mapping_report` prints every candidate mapping row as
+`message | tag | mx_path | quality`. The messages used by the examples are
+also stored as plain files in `examples/mt103.fin`, `examples/mt940_page1.fin`
+and `examples/mt940_page2.fin` (see `examples/README.md`).
+
+## Repository layout
+
+| Path | Contents |
+| --- | --- |
+| `fin.mbt` | FIN block/field parsing and lossless `serialize` |
+| `format.mbt` | SWIFT format-expression engine (`validate_format`) |
+| `errors.mbt` | `MtError` and human-readable `message()` |
+| `mt103.mbt` | MT103 field table (`mt103_specs`) and `validate_mt103` |
+| `mt940.mbt` | statement line/balance parsing and reconciliation |
+| `mt940_validate.mbt` | MT940/MT950 checks and chain validation |
+| `mapping.mbt` | candidate MT->ISO 20022 mapping tables and helpers |
+| `moonmt.mbt` | package overview and entry points |
+| `cmd/main/` | runnable example program (`moon run cmd/main`) |
+| `examples/` | second runnable example (`mapping_report/`) and `.fin` samples |
+| `*_wbtest.mbt`, `moonmt_test.mbt` | 57 tests (unit, regression, external oracle, stability) |
+| `testdata/PROVENANCE.md`, `NOTICE` | third-party test-data provenance and attribution |
+| `.github/workflows/ci.yml` | CI: fmt/interface gate, check, build, tests, coverage, examples |
 
 ## Limits (explicit)
 
@@ -163,22 +224,27 @@ A complete runnable program is in `cmd/main/main.mbt` (`moon run cmd/main`).
 
 ```bash
 moon check -d
+moon build
 moon test -d
-moon run cmd/main
+moon test --target wasm-gc -d
+moon test --target js -d
 moon coverage analyze -- -f summary
+moon run cmd/main
+moon run examples/mapping_report
 ```
 
-`cmd/main` is a minimal runnable example: it validates one MT103, validates one
-MT940 and reconciles the statement, printing the issue counts and the balance
-result. The module is verified locally with MoonBit `0.1.20261207` / `moonc v1.0.0-rc2`
-and in CI with the current latest release installed by the CI script
-(`0.1.20261218` / `moonc v1.0.0-rc3` at the time of writing); it uses the current
-`#derive` syntax.
+`cmd/main` is a minimal runnable example (parse round-trip, MT103 validation,
+two-page MT940 validation/reconciliation and mapping summaries).
+`examples/mapping_report` prints the mapping rows. The module requires
+`moonc >= 1.0.0-rc3` and is verified locally with MoonBit `0.1.20261218` /
+`moonc v1.0.0-rc3+59b6157b9` (clean `moon check -d --target all`, 57/57 tests on
+native, wasm-gc and js); it uses the current `#derive` syntax.
 
 CI (`.github/workflows/ci.yml`) runs, on pushes to `main` and pull requests:
 formatting/interface drift (`moon fmt` + `moon info` + `git diff --exit-code`),
 `moon check -d`, `moon build`, `moon test -d`, wasm-gc and js test targets, a
-coverage summary, `moon run cmd/main`, and `moon build --target wasm`.
+coverage summary, `moon run cmd/main`, `moon run examples/mapping_report`, and
+`moon build --target wasm`.
 See `CHANGELOG.md` for per-version changes.
 
 ## License
