@@ -11,10 +11,13 @@
     (`60F -> 62M` then `60M -> 62F`).
 - `mapping_report/` - a small runnable MoonBit program that prints every
   candidate MT -> ISO 20022 mapping row (`message | tag | mx_path | quality`).
+- `quick_start/` - the minimal program from the README "Quick example"
+  section (validates one MT103 and prints `0`).
 
 Run from the repository root:
 
 ```bash
 moon run cmd/main
 moon run examples/mapping_report
+moon run examples/quick_start
 ```

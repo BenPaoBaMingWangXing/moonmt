@@ -11,7 +11,7 @@
 
 name = "BenPaoBaMingWangXing/moonmt"
 
-version = "0.3.3"
+version = "0.3.4"
 
 readme = "README.md"
 
@@ -24,6 +24,7 @@ keywords = [
   "mt103",
   "mt940",
   "iso15022",
+  "iso20022",
   "fin",
   "payments",
   "reconciliation",

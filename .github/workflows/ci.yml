@@ -40,5 +40,7 @@ jobs:
         run: moon run cmd/main
       - name: Run example (examples/mapping_report)
         run: moon run examples/mapping_report
+      - name: Run example (examples/quick_start)
+        run: moon run examples/quick_start
       - name: Build examples (wasm target)
         run: moon build --target wasm

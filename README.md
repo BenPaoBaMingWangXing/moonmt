@@ -4,9 +4,13 @@ Module: `BenPaoBaMingWangXing/moonmt` · Author: BenPaoBaMingWangXing
 
 SWIFT MT (ISO 15022 FIN) parser, validator, statement reconciliation and MT->ISO 20022 mapping analysis helper, written in pure MoonBit.
 
-> Status: **v0.3.3**. 57 tests pass with `moon test -d`; `moon check -d` is clean;
-> `moon run cmd/main` runs the example. Library line coverage from `moon coverage
-> analyze` is 874/921 (94.9%; see `CHANGELOG.md`).
+> Status: **v0.3.4**. 57 tests pass with `moon test -d`; `moon check -d` is clean;
+> `moon run cmd/main`, `moon run examples/mapping_report` and `moon run
+> examples/quick_start` run the examples. `moon coverage analyze -- -f summary`
+> reports `Total: 874/988` (88.5%): the three example packages (`cmd/main` 0/49,
+> `examples/mapping_report` 0/12, `examples/quick_start` 0/6) are demo programs
+> exercised via `moon run`; excluding them, library files cover 874/921 (94.9%;
+> see `CHANGELOG.md`).
 > What is implemented: FIN block/field parsing and lossless round-trip, SWIFT format
 > expressions, MT103 validation, MT940/MT950 statement parsing and single / multi-page
 > balance reconciliation, read-only MT->MX candidate mapping tables, and an external
@@ -154,8 +158,10 @@ fn main {
 }
 ```
 
-This snippet was verified in a fresh consumer module created with `moon new`
-and `moon add BenPaoBaMingWangXing/moonmt`: `moon run` printed `0`.
+The same snippet is the runnable package `examples/quick_start` (`moon run
+examples/quick_start`, also run by CI) and was additionally verified in a fresh
+consumer module created with `moon new` and `moon add
+BenPaoBaMingWangXing/moonmt`: `moon run` printed `0`.
 
 A larger runnable program is in `cmd/main/main.mbt` (`moon run cmd/main`). It
 also checks the MT103 block round-trip, validates and reconciles a two-page
@@ -189,8 +195,9 @@ and `examples/mt940_page2.fin` (see `examples/README.md`).
 | `mapping.mbt` | candidate MT->ISO 20022 mapping tables and helpers |
 | `moonmt.mbt` | package overview and entry points |
 | `cmd/main/` | runnable example program (`moon run cmd/main`) |
-| `examples/` | second runnable example (`mapping_report/`) and `.fin` samples |
+| `examples/` | runnable examples (`mapping_report/`, `quick_start/`) and `.fin` samples |
 | `*_wbtest.mbt`, `moonmt_test.mbt` | 57 tests (unit, regression, external oracle, stability) |
+| `moon.mod`, `moon.pkg`, `LICENSE`, `NOTICE`, `CHANGELOG.md` | module metadata, Apache-2.0 license, attribution, change log |
 | `testdata/PROVENANCE.md`, `NOTICE` | third-party test-data provenance and attribution |
 | `.github/workflows/ci.yml` | CI: fmt/interface gate, check, build, tests, coverage, examples |
 
@@ -231,11 +238,13 @@ moon test --target js -d
 moon coverage analyze -- -f summary
 moon run cmd/main
 moon run examples/mapping_report
+moon run examples/quick_start
 ```
 
 `cmd/main` is a minimal runnable example (parse round-trip, MT103 validation,
 two-page MT940 validation/reconciliation and mapping summaries).
-`examples/mapping_report` prints the mapping rows. The module requires
+`examples/mapping_report` prints the mapping rows; `examples/quick_start` is
+the README quick example and prints `0`. The module requires
 `moonc >= 1.0.0-rc3` and is verified locally with MoonBit `0.1.20261218` /
 `moonc v1.0.0-rc3+59b6157b9` (clean `moon check -d --target all`, 57/57 tests on
 native, wasm-gc and js); it uses the current `#derive` syntax.
@@ -243,8 +252,8 @@ native, wasm-gc and js); it uses the current `#derive` syntax.
 CI (`.github/workflows/ci.yml`) runs, on pushes to `main` and pull requests:
 formatting/interface drift (`moon fmt` + `moon info` + `git diff --exit-code`),
 `moon check -d`, `moon build`, `moon test -d`, wasm-gc and js test targets, a
-coverage summary, `moon run cmd/main`, `moon run examples/mapping_report`, and
-`moon build --target wasm`.
+coverage summary, `moon run cmd/main`, `moon run examples/mapping_report`,
+`moon run examples/quick_start`, and `moon build --target wasm`.
 See `CHANGELOG.md` for per-version changes.
 
 ## License

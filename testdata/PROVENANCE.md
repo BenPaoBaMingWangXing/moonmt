@@ -20,9 +20,18 @@ only as an independent external corpus and oracle for parse / validate /
 reconcile checks; they are synthetic test data from that project, not real
 customer traffic.
 
-Reference-file SHA-256 prefixes of the files read on 2026-12-21 (workspace
-`external/prowide/`, not redistributed):
+Upstream snapshot anchor: the reference files were retrieved from
+`prowide/prowide-core` at commit
+`6a9976440b86c44630a287e0b8081b2079d6191c` (2026-12-18, "Normalize copyright
+headers and enforce them with Spotless (#376)"). Local copies under
+`external/prowide/` use LF line endings; the upstream files use CRLF, and the
+content is identical after line-ending and trailing-blank-line normalization.
+
+Reference-file SHA-256 prefixes of the local LF-normalized copies read on
+2026-12-21 (workspace `external/prowide/`, not redistributed):
 
 - `MT940ParserTest.java`: `17c94a6281de0d89`
 - `MT950ParserTest.java`: `7cba882828431721`
 - `Field61.java` (component layout reference): `6188d239fab532b7`
+- `MT103ParserTest.java` (additional reference file): `5708a63e4aca8ad2`
+- `MT940.java` (additional reference file): `ce68c7f3f8f930b3`

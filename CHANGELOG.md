@@ -1,10 +1,25 @@
 # Changelog
 
-All notable changes to `moonmt` are recorded here. Verification numbers are
-from the repository's local `moon check -d` / `moon test -d` / coverage runs
-with MoonBit `0.1.20261207` (`moonc v1.0.0-rc2`); CI additionally runs the
-latest release installed by the CI script (`0.1.20261218` / `moonc v1.0.0-rc3`
-at the time of writing).
+All notable changes to `moonmt` are recorded here. Unless an entry says
+otherwise, verification numbers come from local `moon check -d` /
+`moon test -d` / coverage runs on the toolchain current at that release:
+`0.1.20261218` (`moonc v1.0.0-rc3+59b6157b9`) for 0.3.3 and later, and
+`0.1.20261207` (`moonc v1.0.0-rc2`) for 0.3.1–0.3.2. CI installs the latest
+release with the MoonBit install script on every push.
+
+## 0.3.4 - 2026-12-27
+
+- Docs: README coverage statement now matches the actual command output
+  (`moon coverage analyze -- -f summary` reports `Total: 874/988`; excluding
+  the three example packages, library files cover 874/921 = 94.9%). The
+  CHANGELOG header toolchain statement is corrected (`0.3.3+` was verified on
+  `0.1.20261218` / `moonc v1.0.0-rc3+59b6157b9`).
+- Evidence: `testdata/PROVENANCE.md` pins the upstream Prowide Core commit
+  `6a9976440b86c44630a287e0b8081b2079d6191c` (2026-12-18) for the reference
+  files and records all five local SHA-256 prefixes.
+- Examples: added runnable `examples/quick_start` (the README quick example,
+  run by CI); `moon.mod` keywords add `iso20022`.
+- No library API or behaviour changes; 57 tests unchanged.
 
 ## 0.3.3 - 2026-12-27
 
